@@ -148,7 +148,7 @@ vanguard audit-compliance
 
 ## How It Works
 
-McpVanguard uses five core inspection layers, `L0` through `L3` plus `L1.5`, with auth policy and a final policy composer around them. Every tool call is inspected before it reaches the upstream MCP server.
+McpVanguard uses five core inspection layers, `L0` through `L3` plus `L1.5`, with auth policy and a final policy composer around them. MCP tool calls routed through McpVanguard are inspected before they reach the upstream MCP server.
 
 | Layer | Purpose | Notes |
 |---|---|---|
