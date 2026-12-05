@@ -89,9 +89,11 @@ does not expose it.
 
 For revision-bound evidence, record `git rev-parse HEAD` and run from a clean
 checkout of that reviewed commit. The report must identify that same HEAD and
-mark all ten kit files as tracked, with hashes matching that checkout. A ZIP-only
-extraction has no Git identity; its archive/per-file hashes identify its bytes,
-but must not be represented as a revision-bound Git run.
+mark all ten kit files as tracked, with hashes matching that checkout.
+For a ZIP-only run, extract outside any Git working tree. Git searches
+parent directories, so a ZIP extracted inside another checkout may report that
+unrelated checkout's HEAD. The archive/per-file hashes identify the ZIP's bytes;
+do not represent it as a revision-bound Git run.
 
 The runner checks Python implementation/version, Node and npm versions, installs the hash-locked Python
 requirements and npm lock with lifecycle scripts disabled, and then runs the
