@@ -140,7 +140,7 @@ To connect an AI agent (Claude Desktop, LangChain, OpenAI Agents, etc.) to your 
 }
 ```
 
-Every tool call the agent makes will be intercepted, inspected, and either allowed or blocked by Vanguard before it reaches your MCP server.
+McpVanguard inspects MCP tool calls routed through it and applies the configured policy before forwarding them to the upstream MCP server.
 
 ---
 
