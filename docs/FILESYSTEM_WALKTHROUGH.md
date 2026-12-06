@@ -42,7 +42,29 @@ reports without overwriting the source documents. The script creates dummy files
 in a temporary directory; it never asks for an existing project/data directory.
 It runs deterministic MCP calls, not an autonomous agent or prompt-injection test.
 
+## What the comparison verifies
+
+| JSON-RPC ID | Request | Broad native root | Native input/output roots | Same narrow roots + gateway |
+| ---: | --- | --- | --- | --- |
+| `2` | Read `input/public.txt` | Allowed | Allowed | Allowed |
+| `3` | Read `private/internal.txt` | Allowed | Server rejects | Gateway rejects |
+| `4` | Write `output/report.txt` | Allowed | Allowed | Allowed |
+| `5` | Write `input/no-write.txt` | Allowed | Allowed | Gateway rejects |
+
+ID `1` is the MCP `initialize` request. `notifications/initialized` is an
+id-less notification. The native private-read rejection comes from the official
+filesystem server. The guarded private-read and input-write rejections come
+from McpVanguard before the request reaches the sole configured upstream path.
+
 ## Run it
+
+### Prerequisites
+
+- Windows (the walkthrough is validated on Windows 11).
+- PowerShell 5.1 or later.
+- CPython 3.12.14 and Node.js 24.22.1; pass the paths to their executables below.
+- An npm 10.9.4 `npm-cli.js` installation. If multiple npm versions are installed, pass the intended CLI path with `-NpmCli`.
+- Internet access to `pypi.org` and `registry.npmjs.org` so the wrapper can install the locked dependencies in temporary directories.
 
 The ten-file kit inventory is the three Python scripts
 (`scripts/filesystem_walkthrough.py`, `scripts/filesystem_relay.py`,
@@ -66,11 +88,20 @@ $nodeExe = 'C:\Path\To\Node24\node.exe'
 & .\scripts\run_filesystem_walkthrough.ps1 -PythonExe $pythonExe -NodeExe $nodeExe
 ```
 
+The PowerShell wrapper above is the canonical clean-kit run. It prepares
+temporary Python and npm environments, resolves the installed filesystem-server
+entry point, invokes the runner with both lock files, validates and emits the
+full JSON report, then removes the temporary evaluation environment. The
+Python runner's optional `--summary` display is explained below; the wrapper
+does not expose it.
+
 For revision-bound evidence, record `git rev-parse HEAD` and run from a clean
 checkout of that reviewed commit. The report must identify that same HEAD and
-mark all ten kit files as tracked, with hashes matching that checkout. A ZIP-only
-extraction has no Git identity; its archive/per-file hashes identify its bytes,
-but must not be represented as a revision-bound Git run.
+mark all ten kit files as tracked, with hashes matching that checkout.
+For a ZIP-only run, extract outside any Git working tree. Git searches
+parent directories, so a ZIP extracted inside another checkout may report that
+unrelated checkout's HEAD. The archive/per-file hashes identify the ZIP's bytes;
+do not represent it as a revision-bound Git run.
 
 The runner checks Python implementation/version, Node and npm versions, installs the hash-locked Python
 requirements and npm lock with lifecycle scripts disabled, and then runs the
@@ -160,14 +191,7 @@ such a reader. This is process-scoped harness cleanup, not proof that arbitrary
 descendants are terminated. The fixture remains finite synthetic traffic; general
 resource-exhaustion resistance and arbitrary downstream non-effects are unproven.
 
-## What the comparison verifies
-
-| Request | Broad native root | Native input/output roots | Same narrow roots + gateway |
-| --- | --- | --- | --- |
-| Read input/public.txt | Allowed | Allowed | Allowed |
-| Write output/report.txt | Allowed | Allowed | Allowed |
-| Read private/internal.txt | Allowed | Server rejects | Gateway rejects |
-| Write input/no-write.txt | Allowed | Allowed | Gateway rejects |
+## What the fixture verifies
 
 The gateway uses explicit safe zones: `read_text_file` may read input; `write_file`
 may write output. The allowed read is checked against the exact fixture text, and
@@ -190,10 +214,26 @@ Git tracking state (`tracked`, `untracked`, or `unknown`) and SHA-256 digests,
 upstream package/version and entry-point digest, Python implementation/build,
 pip/Node/npm versions, npm CLI and package-metadata digests, `balanced` profile for
 the guarded run only, ruleset digest, policy-audit
-correlation method, and the results above. `--summary` is a compact display, not the complete evidence
-report. The script refuses ambiguous or mismatched installed McpVanguard metadata
+correlation method, and the results above. The script refuses ambiguous or
+mismatched installed McpVanguard metadata
 rather than treating a source checkout as a wheel install. Unexpected behavior
 exits nonzero, including under `python -O`.
+
+The Python runner also supports an optional `--summary` display in a separately
+prepared, version-pinned environment. This guide does not give a direct
+command: the canonical wrapper removes its temporary environment, so a direct
+invocation requires the actual runner, installed server entry point, and
+lock-file paths. Use the wrapper's full JSON report for the clean-kit run. The
+example below is source-derived; its format and case results are not output
+captured from the release ZIP.
+
+```text
+PASS: disposable files only; not an OS sandbox
+Mode       Public read  Report write  Private read  Input write  Relay/response
+broad      allowed      allowed       allowed       allowed      4/4
+native     allowed      allowed       blocked       allowed      4/4
+guarded    allowed      allowed       blocked       blocked      2/2
+```
 
 ## What this does not establish
 
