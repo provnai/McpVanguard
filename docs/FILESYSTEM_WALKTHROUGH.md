@@ -58,6 +58,14 @@ from McpVanguard before the request reaches the sole configured upstream path.
 
 ## Run it
 
+### Prerequisites
+
+- Windows (the walkthrough is validated on Windows 11).
+- PowerShell 5.1 or later.
+- CPython 3.12.14 and Node.js 24.22.1; pass the paths to their executables below.
+- An npm 10.9.4 `npm-cli.js` installation. If multiple npm versions are installed, pass the intended CLI path with `-NpmCli`.
+- Internet access to `pypi.org` and `registry.npmjs.org` so the wrapper can install the locked dependencies in temporary directories.
+
 The ten-file kit inventory is the three Python scripts
 (`scripts/filesystem_walkthrough.py`, `scripts/filesystem_relay.py`,
 `scripts/filesystem_probe.py`), `scripts/run_filesystem_walkthrough.ps1`,
