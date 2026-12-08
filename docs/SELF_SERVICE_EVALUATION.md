@@ -1,12 +1,12 @@
 # Try McpVanguard without credentials or customer data
 
-McpVanguard 2.2.2 includes a self-contained check using its existing synthetic
-MCP server. It requires Python 3.11 or newer and does not require Node, an LLM,
-an API key, or a hosted service. Until 2.2.2 is published, install a wheel built
-from this revision instead of substituting the older 2.2.1 package.
+McpVanguard 2.2.3 includes a self-contained check using its synthetic MCP
+server. Install the published package from PyPI in a disposable virtual
+environment. It requires Python 3.11 or newer and does not require Node, an LLM,
+an API key, or a hosted service.
 
 ```bash
-python -m pip install mcp-vanguard==2.2.2
+python -m pip install mcp-vanguard==2.2.3
 python -m core.demo_verify
 ```
 

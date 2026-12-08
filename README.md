@@ -32,9 +32,9 @@ McpVanguard adds a runtime enforcement boundary so you can:
 McpVanguard is for developers and platform teams who want explicit policy enforcement around MCP workflows.
 
 - inspect MCP tool calls before execution
-- block unsafe filesystem, command, and network patterns
+- block calls matching configured filesystem, command, and URL-risk rules
 - enforce auth, role, and scope requirements for sensitive tools
-- inspect server metadata before it reaches downstream models
+- inspect selected tool metadata and response content against configured policies
 - track repeated suspicious behavior over time
 - emit audit and telemetry signals for blocked, warned, and allowed traffic
 
@@ -49,12 +49,13 @@ Use one raw path and one guarded path against the same MCP server.
 
 This gives you a fast signal that policy is active and enforcement behaves as expected.
 
-For a credential-free, synthetic check in 2.2.2, run `python -m core.demo_verify`.
-It checks a benign read and two blocked calls against the bundled in-memory
-upstream, using explicit demo-only safe zones. See
-[self-service evaluation](docs/SELF_SERVICE_EVALUATION.md) for installation,
-expected output, and the separate real-workflow evaluation. Earlier releases do
-not include this verifier.
+For a credential-free, synthetic check in 2.2.3, run `python -m core.demo_verify`.
+It checks one benign read and two policy-blocked calls against an in-memory
+upstream, using explicit demo-only safe zones. The traversal response and URL
+response are canned; no real file or outbound network request is used. See
+[self-service evaluation](docs/SELF_SERVICE_EVALUATION.md) for installation and
+expected output. This check covers only those cases; it is not an OS filesystem
+sandbox, network-egress control, or general prompt-injection test.
 
 ### Filesystem Evaluation Kit (Source Only)
 
@@ -184,7 +185,7 @@ AI Agent -> McpVanguard -> MCP Server -> Tools / Files / External Systems
 ## Current Capabilities
 
 - hardened SSE and Streamable HTTP transport paths with request rate, concurrency, session-binding, and session-count controls
-- metadata poisoning inspection on `initialize` and `tools/list`
+- selected metadata-pattern inspection on `initialize` and `tools/list`
 - JWT, JWKS, issuer, audience, claim, and scope checks for bearer-auth deployments
 - server integrity and capability drift verification
 - cross-server isolation and `server_id` traceability

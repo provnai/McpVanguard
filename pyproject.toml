@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcp-vanguard"
-version = "2.2.2"
+version = "2.2.3"
 description = "Security gateway and verification layer for the Model Context Protocol (MCP)"
 readme = "README.md"
 license = "MIT"
@@ -13,7 +13,7 @@ requires-python = ">=3.11"
 authors = [{ name = "provnai", email = "contact@provnai.com" }]
 keywords = ["mcp", "model-context-protocol", "ai-security", "railway", "security-gateway", "policy-enforcement", "vex-protocol"]
 classifiers = [
-    "Development Status :: 5 - Production/Stable",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
