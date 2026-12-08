@@ -2,20 +2,20 @@
 
 ## Supported Versions
 
-McpVanguard security updates are provided for the active release line only. Older lines may receive critical guidance, but should not be assumed to receive normal fixes.
+McpVanguard security updates currently target the active `2.2.x` release line. Earlier lines do not receive routine security updates. Critical guidance for an older line may be published, but a backport is not promised.
 
 | Version | Supported |
 | ------- | --------- |
-| 2.0.x   | Yes |
-| 1.1.x   | Critical fixes only |
-| 1.0.x   | No |
-| < 1.0   | No |
+| 2.2.x   | Yes |
+| 2.1.x   | No |
+| 2.0.x   | No |
+| < 2.0   | No |
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability in McpVanguard, do not open a public issue first.
+If you discover a security vulnerability in McpVanguard, do not open a public issue first. Use GitHub's private vulnerability reporting channel for this repository or email contact@provnai.com.
 
-Please report it privately to **contact@provnai.com** with:
+Include:
 
 - a description of the issue
 - affected version(s)
@@ -32,19 +32,18 @@ At this time, McpVanguard does not offer a formal bug bounty program or security
 
 ## Threat Model
 
-McpVanguard is designed to help protect against:
+McpVanguard makes policy decisions at the MCP request boundary, and only for traffic routed through the gateway. With relevant policy configured, it can help detect or block:
 
-- malicious AI intent and prompt injection that attempts to bypass tool constraints
-- path traversal and unauthorized filesystem access through MCP tool calls
-- unauthorized command execution and reverse-shell style behavior
-- unsanctioned data exfiltration to external networks
-- scraping and enumeration behavior across an active session
+- common path traversal patterns in covered path arguments, when Safe Zones are configured
+- selected command, URL, and metadata patterns in MCP requests
+- selected repeated enumeration or suspicious behavior visible within a session
 
-McpVanguard is not designed to provide:
+These are request-level controls, not guarantees about downstream effects. McpVanguard does not provide:
 
-- a patch for vulnerabilities inside the underlying MCP server implementation itself
-- protection against system-level exploits that do not originate through the MCP request path
-- a blanket guarantee that all prompt injection or model misuse is eliminated
-- a production security warranty for every deployment shape or tool stack
+- OS-level filesystem isolation or protection from symlink and TOCTOU races in the upstream process
+- network-egress enforcement for direct sockets, redirects, DNS changes, or traffic outside the gateway
+- filtering of arbitrary prompt-injection instructions returned in tool output
+- protection against vulnerabilities inside the underlying MCP server or system-level exploits outside the MCP request path
+- a guarantee that all prompt injection, model misuse, or unsafe downstream actions are prevented
 
 McpVanguard should be treated as an enforcement layer and control boundary, not as a substitute for secure upstream server design, operational hardening, or infrastructure review.
