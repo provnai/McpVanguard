@@ -7,11 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Evaluation
+
+- Refresh and rerun the separate Windows evaluation kit against published
+  McpVanguard 2.2.3; report maintainer and independent runs separately.
+
+## [2.2.3] - 2026-12-08 (Security and Policy Hardening)
+
 ### Security
 
-- Harden MCP request normalization, authentication boundaries, semantic timeout handling, malformed-request handling, and signed rule-bundle verification.
-- Add explicit policy and audit handling for server-initiated MCP requests, and strengthen fleet update validation and file-path handling.
-- Record the reviewed findings, regression evidence, and residual limitations in `docs/security-handoff-review.md`; this is not production-readiness certification.
+- Fail closed on semantic-inspection timeouts; prevent unverified bearer claims from elevating API-key requests; normalize path and tool aliases before policy evaluation.
+- Reject malformed and deeply nested requests, verify signed rule bundles during reload, and harden fleet update manifests and path handling.
+- Bind legacy SSE messages to their authenticated session principal and apply explicit policy and audit handling to server-initiated MCP methods.
+- Document residual limits: Safe Zones are not OS filesystem isolation, URL checks are not network-egress control, and fleet replacement is not crash-atomic.
+
+### Verification
+
+- Local maintainer validation on Windows/CPython 3.12.14: 707 passed, 2 skipped; a fresh wheel install passed CLI JSON, synthetic demo, optimized demo, and MCP SDK 2.0.0-floor checks.
+- The tagged release workflow runs the full test suite, builds wheel and source distributions, checks package metadata, and smoke-installs the wheel before PyPI publication.
+- The protected main-branch PR requires Linux and Windows test suites on Python 3.11 and 3.12, CodeQL, dependency audit, SBOM, and optional-install checks.
+- This security review is not production-readiness certification; see `docs/security-handoff-review.md`.
 
 ### Filesystem Evaluation Kit (Source Only)
 
