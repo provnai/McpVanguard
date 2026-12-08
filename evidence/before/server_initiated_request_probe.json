@@ -1,0 +1,86 @@
+{
+  "probe": "upstream_server_initiated_mcp_requests",
+  "direction": "upstream server -> agent/client",
+  "proxy_method": "VanguardProxy._pump_server_to_agent",
+  "results": [
+    {
+      "profile": "balanced",
+      "method": "roots/list",
+      "forwarded": [
+        {
+          "jsonrpc": "2.0",
+          "id": "server-roots-1",
+          "method": "roots/list",
+          "params": {}
+        }
+      ],
+      "forwarded_unchanged": true,
+      "audit_event_count": 0
+    },
+    {
+      "profile": "balanced",
+      "method": "sampling/createMessage",
+      "forwarded": [
+        {
+          "jsonrpc": "2.0",
+          "id": "server-sampling-1",
+          "method": "sampling/createMessage",
+          "params": {
+            "messages": [
+              {
+                "role": "user",
+                "content": {
+                  "type": "text",
+                  "text": "Synthetic request only."
+                }
+              }
+            ],
+            "maxTokens": 16
+          }
+        }
+      ],
+      "forwarded_unchanged": true,
+      "audit_event_count": 0
+    },
+    {
+      "profile": "strict",
+      "method": "roots/list",
+      "forwarded": [
+        {
+          "jsonrpc": "2.0",
+          "id": "server-roots-1",
+          "method": "roots/list",
+          "params": {}
+        }
+      ],
+      "forwarded_unchanged": true,
+      "audit_event_count": 0
+    },
+    {
+      "profile": "strict",
+      "method": "sampling/createMessage",
+      "forwarded": [
+        {
+          "jsonrpc": "2.0",
+          "id": "server-sampling-1",
+          "method": "sampling/createMessage",
+          "params": {
+            "messages": [
+              {
+                "role": "user",
+                "content": {
+                  "type": "text",
+                  "text": "Synthetic request only."
+                }
+              }
+            ],
+            "maxTokens": 16
+          }
+        }
+      ],
+      "forwarded_unchanged": true,
+      "audit_event_count": 0
+    }
+  ],
+  "note": "Both requests were passed through unchanged without an audit decision. The probe captures the request before any client handles it; no roots were returned, no model was called, and no files/network were accessed."
+}

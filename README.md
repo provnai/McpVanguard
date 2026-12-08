@@ -235,7 +235,10 @@ The optional Layer 2 semantic scorer supports multiple backends. The first confi
 |---|---|---|
 | **Universal Custom** | `VANGUARD_SEMANTIC_CUSTOM_KEY`, related custom vars | Fast inference providers such as Groq or DeepSeek |
 | **OpenAI** | `VANGUARD_OPENAI_API_KEY` | Default model: `gpt-4o-mini` |
+| **MiniMax** | `VANGUARD_MINIMAX_API_KEY` | OpenAI-compatible API |
 | **Ollama** | `VANGUARD_OLLAMA_URL` | Local execution, no API key required |
+
+When a remote custom, OpenAI, or MiniMax provider is selected, the normalized tool-call request and security annotations—including argument values—are sent to that provider. Use Ollama or a private/local endpoint if those values must remain inside your environment.
 
 For a more detailed local/offline setup guide, see [docs/LOCAL_SEMANTIC_MODE.md](docs/LOCAL_SEMANTIC_MODE.md).
 

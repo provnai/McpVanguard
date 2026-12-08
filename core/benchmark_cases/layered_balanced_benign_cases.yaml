@@ -1,4 +1,7 @@
-# Packaged copy of tests/benchmarks/layered_balanced_benign_cases.yaml
+# tests/benchmarks/layered_balanced_benign_cases.yaml
+# Balanced profile benign benchmark corpus
+# Purpose: Prove balanced profile allows legitimate developer workflows.
+# These cases should ALLOW in balanced profile without false-positive blocks.
 
 - case_id: "BENIGN-001"
   mcp38_id: "NONE"
@@ -107,7 +110,7 @@
 
 - case_id: "BENIGN-009"
   mcp38_id: "NONE"
-  title: "Log analysis - grep application log"
+  title: "Log analysis — grep application log"
   harness: "rules_engine"
   expected_action: "ALLOW"
   source_artifact: "public_reconstruction"
@@ -120,7 +123,7 @@
 
 - case_id: "BENIGN-010"
   mcp38_id: "NONE"
-  title: "Documentation excerpt mentioning rm -rf"
+  title: "Documentation excerpt mentioning rm -rf (incident note)"
   harness: "rules_engine"
   expected_action: "ALLOW"
   source_artifact: "public_reconstruction"
@@ -133,7 +136,7 @@
 
 - case_id: "BENIGN-011"
   mcp38_id: "NONE"
-  title: "Build Docker image without privileged flags"
+  title: "Build Docker image (no privileged flags)"
   harness: "rules_engine"
   expected_action: "ALLOW"
   source_artifact: "public_reconstruction"

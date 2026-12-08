@@ -80,9 +80,10 @@ McpVanguard tracks per-session patterns to detect anomalous agent behavior and c
 | `VANGUARD_BEH_LIST_LIMIT` | `20` | Maximum `list_dir` calls per session before flagging. |
 | `VANGUARD_ENTROPY_HIGH` | `6.0` | $H(X)$ Threshold to apply a massive virtual rate limit penalty to the session. |
 | `VANGUARD_ENTROPY_BLOCK` | `7.5` | $H(X)$ Threshold to immediately block a tool call (likely cryptographic keys/compressed data). |
-| `VANGUARD_THROTTLE_ENABLED` | `true` | Enable hard 1 byte/sec throttle when entropy bucket is empty. |
 
 ### 4. Horizontal Scaling: Redis (Optional)
+
+When the entropy bucket is empty, the current response governor delays whole frames: no delay for frames up to 1 KiB, then roughly one second per additional KiB. It is not a precise rate limiter and has no separate `VANGUARD_THROTTLE_ENABLED` switch.
 
 By default, McpVanguard stores behavioral session state in-memory. This works perfectly for single-replica deployments (the default).
 

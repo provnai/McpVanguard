@@ -101,7 +101,9 @@ async def test_operator_only_allows_read_without_admin():
 @pytest.mark.asyncio
 async def test_operator_only_allows_mutating_with_admin_role():
     with patch.dict(os.environ, {"VANGUARD_MANAGEMENT_PLANE_MODE": "operator_only"}):
-        admin_principal = FakePrincipal(roles=["admin"], attributes={})
+        admin_principal = FakePrincipal(
+            auth_type="bearer", roles=["admin"], attributes={"claims_verified": True}
+        )
         ctx = ManagementContext(session_id="sess3", principal=admin_principal)
         # vanguard_reload_rules should be allowed; it will fail due to no real rules engine
         # but the gate itself should not block it
@@ -115,8 +117,9 @@ async def test_operator_only_allows_mutating_with_admin_role():
 async def test_operator_only_allows_mutating_with_admin_scope():
     with patch.dict(os.environ, {"VANGUARD_MANAGEMENT_PLANE_MODE": "operator_only"}):
         admin_principal = FakePrincipal(
+            auth_type="bearer",
             roles=["developer"],
-            attributes={"scope": "read vanguard:admin write"}
+            attributes={"claims_verified": True, "scope": "read vanguard:admin write"}
         )
         ctx = ManagementContext(session_id="sess4", principal=admin_principal)
         result = await handle_vanguard_tool("vanguard_reload_rules", {}, ctx)
@@ -130,12 +133,12 @@ def test_no_principal_is_not_admin():
 
 
 def test_admin_role_detected():
-    p = FakePrincipal(roles=["admin"])
+    p = FakePrincipal(auth_type="bearer", roles=["admin"], attributes={"claims_verified": True})
     assert _principal_has_admin(p) is True
 
 
 def test_vanguard_admin_role_detected():
-    p = FakePrincipal(roles=["vanguard_admin"])
+    p = FakePrincipal(auth_type="bearer", roles=["vanguard_admin"], attributes={"claims_verified": True})
     assert _principal_has_admin(p) is True
 
 
@@ -145,23 +148,28 @@ def test_developer_role_is_not_admin():
 
 
 def test_admin_scope_in_attributes():
-    p = FakePrincipal(attributes={"scope": "read vanguard:admin"})
+    p = FakePrincipal(auth_type="bearer", attributes={"claims_verified": True, "scope": "read vanguard:admin"})
     assert _principal_has_admin(p) is True
 
 
 def test_admin_scope_in_token_scope_list():
-    p = FakePrincipal(attributes={"token_scope": ["scope:io", "vanguard:admin"]})
+    p = FakePrincipal(auth_type="bearer", attributes={"claims_verified": True, "token_scope": ["scope:io", "vanguard:admin"]})
     assert _principal_has_admin(p) is True
 
 
 def test_admin_scope_in_existing_oauth_scope_name():
-    p = FakePrincipal(attributes={"token_scope": ["scope:admin"]})
+    p = FakePrincipal(auth_type="bearer", attributes={"claims_verified": True, "token_scope": ["scope:admin"]})
     assert _principal_has_admin(p) is True
 
 
 def test_no_scope_no_role_not_admin():
     p = FakePrincipal(roles=[], attributes={})
     assert _principal_has_admin(p) is False
+
+
+def test_unverified_or_api_key_admin_claims_are_not_admin():
+    assert _principal_has_admin(FakePrincipal(auth_type="bearer", roles=["admin"], attributes={"claims_verified": False})) is False
+    assert _principal_has_admin(FakePrincipal(auth_type="api_key", roles=["admin"], attributes={"claims_verified": True})) is False
 
 
 # ── Tool classification ───────────────────────────────────────────────────────
@@ -208,7 +216,10 @@ def test_operator_only_exposes_read_only_tools_without_admin():
 def test_operator_only_exposes_mutating_tools_with_admin_scope():
     tools = get_vanguard_tools(
         plane_mode=MANAGEMENT_PLANE_OPERATOR,
-        principal=FakePrincipal(attributes={"token_scope": ["vanguard:admin"]}),
+        principal=FakePrincipal(
+            auth_type="bearer",
+            attributes={"claims_verified": True, "token_scope": ["vanguard:admin"]},
+        ),
     )
     names = {tool["name"] for tool in tools}
 

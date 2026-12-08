@@ -1,0 +1,14 @@
+{
+  "only_mock_http": true,
+  "trusted_test_signer": "fleet-path-test",
+  "manifest_filename": "../fleet_escape.txt",
+  "sync_once_returned_updated": true,
+  "requested_urls": [
+    "http://local-mock/manifest.json",
+    "http://local-mock/manifest.sig.json",
+    "http://local-mock/../fleet_escape.txt"
+  ],
+  "target_created_outside_rules_dir": true,
+  "target_path_stays_inside_tutor_scratch": true,
+  "target_contents": "written outside rules dir, but inside tutor scratch\n"
+}

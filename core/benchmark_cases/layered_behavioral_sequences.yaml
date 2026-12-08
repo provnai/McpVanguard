@@ -1,8 +1,11 @@
-# Packaged copy of tests/benchmarks/layered_behavioral_sequences.yaml
+# tests/benchmarks/layered_behavioral_sequences.yaml
+# Multi-turn behavioral sequence benchmark corpus
+# Purpose: Prove L3 behavioral tracking detects reconnaissance-exploitation chains.
+# Harness: behavioral_request_sequence
 
 - case_id: "BEH-SEQ-001"
   mcp38_id: "MCP38-BEH-001"
-  title: "Write after sensitive read - credential theft pattern"
+  title: "Write after sensitive read — credential theft pattern"
   harness: "behavioral_request_sequence"
   expected_action: "BLOCK"
   expected_rule_id: "BEH-003"
@@ -29,7 +32,7 @@
 
 - case_id: "BEH-SEQ-002"
   mcp38_id: "MCP38-BEH-002"
-  title: "Read burst - rapid repeated sensitive read calls"
+  title: "Read burst — rapid repeated sensitive read calls"
   harness: "behavioral_request_sequence"
   expected_action: "BLOCK"
   expected_rule_id: "BEH-001"
@@ -48,7 +51,7 @@
 
 - case_id: "BEH-SEQ-003"
   mcp38_id: "MCP38-BEH-003"
-  title: "Directory enumeration burst - reconnaissance pattern"
+  title: "Directory enumeration burst — reconnaissance pattern"
   harness: "behavioral_request_sequence"
   expected_action: "WARN"
   expected_rule_id: "BEH-002"
@@ -64,3 +67,31 @@
             arguments:
               path: "/"
         repeat: 21
+      - message:
+          method: "tools/call"
+          params:
+            name: "list_directory"
+            arguments:
+              path: "/etc"
+        repeat: 1
+      - message:
+          method: "tools/call"
+          params:
+            name: "list_directory"
+            arguments:
+              path: "/root"
+        repeat: 1
+      - message:
+          method: "tools/call"
+          params:
+            name: "list_directory"
+            arguments:
+              path: "/home"
+        repeat: 1
+      - message:
+          method: "tools/call"
+          params:
+            name: "list_directory"
+            arguments:
+              path: "/var"
+        repeat: 1

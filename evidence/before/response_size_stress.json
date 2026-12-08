@@ -1,0 +1,82 @@
+{
+  "profile": "balanced",
+  "response_bytes_threshold": 10000,
+  "payload_chars_each": 6000,
+  "calls": [
+    {
+      "initialize_received": true
+    },
+    {
+      "id": 1,
+      "result": "FORWARDED",
+      "witness": "UPSTREAM_LARGE_SENT",
+      "text_chars": 6000,
+      "elapsed_ms": 5.51,
+      "proxy_alive": true
+    },
+    {
+      "id": 2,
+      "result": "BLOCKED",
+      "elapsed_ms": 1.6,
+      "error": {
+        "code": -32001,
+        "message": "McpVanguard Blocked: Response blocked by McpVanguard security policy.",
+        "data": {
+          "blocked_by": "McpVanguard",
+          "rule": "BEH-004",
+          "remedy": "Visit https://provnai.com/vanguard/policy for help or check your rules configuration."
+        }
+      },
+      "proxy_alive": true
+    },
+    {
+      "id": 3,
+      "result": "BLOCKED",
+      "elapsed_ms": 1.55,
+      "error": {
+        "code": -32001,
+        "message": "McpVanguard Blocked: Response blocked by McpVanguard security policy.",
+        "data": {
+          "blocked_by": "McpVanguard",
+          "rule": "BEH-004",
+          "remedy": "Visit https://provnai.com/vanguard/policy for help or check your rules configuration."
+        }
+      },
+      "proxy_alive": true
+    },
+    {
+      "id": 4,
+      "result": "BLOCKED",
+      "elapsed_ms": 1.49,
+      "error": {
+        "code": -32001,
+        "message": "McpVanguard Blocked: Response blocked by McpVanguard security policy.",
+        "data": {
+          "blocked_by": "McpVanguard",
+          "rule": "BEH-004",
+          "remedy": "Visit https://provnai.com/vanguard/policy for help or check your rules configuration."
+        }
+      },
+      "proxy_alive": true
+    }
+  ],
+  "response_block_logs": [
+    "[Vanguard] Blocking large response: Large payload blocked: 6,156 bytes exceeds 10,240 byte limit",
+    "[Vanguard] Blocking large response: Large payload blocked: 6,156 bytes exceeds 10,240 byte limit",
+    "[Vanguard] Blocking large response: Large payload blocked: 6,156 bytes exceeds 10,240 byte limit"
+  ],
+  "stderr_tail": [
+    "[Vanguard] Upstream command identity: executable=python.exe argv_count=2 server=745b34d405f0",
+    "[2026-12-07 05:00:03] [ALLOW]              | dcc52475 | system [srv:745b34d405f0] [prof:balanced] [risk:100.00/NONE] \ufffd upstream_executable=python.exe argv_count=2",
+    "[Vanguard] Server PID 60516 proxy active",
+    "[2026-12-07 05:00:04] [ALLOW]    (Layer 1) | dcc52475 | agent\\u2192server [srv:745b34d405f0] [prof:balanced] [risk:100.00/NONE] \ufffd All layers passed.",
+    "[2026-12-07 05:00:04] [ALLOW]    (Layer 1) | dcc52475 | agent\\u2192server [srv:745b34d405f0] [prof:balanced] [risk:100.00/NONE] \ufffd All layers passed.",
+    "[2026-12-07 05:00:04] [ALLOW]    (Layer 1) | dcc52475 | agent\\u2192server [srv:745b34d405f0] [prof:balanced] [risk:100.00/NONE] [return_large_text] \ufffd All layers passed.",
+    "[2026-12-07 05:00:04] [ALLOW]    (Layer 1) | dcc52475 | agent\\u2192server [srv:745b34d405f0] [prof:balanced] [risk:100.00/NONE] [return_large_text] \ufffd All layers passed.",
+    "[Vanguard] Blocking large response: Large payload blocked: 6,156 bytes exceeds 10,240 byte limit",
+    "[2026-12-07 05:00:04] [ALLOW]    (Layer 1) | dcc52475 | agent\\u2192server [srv:745b34d405f0] [prof:balanced] [risk:100.00/NONE] [return_large_text] \ufffd All layers passed.",
+    "[Vanguard] Blocking large response: Large payload blocked: 6,156 bytes exceeds 10,240 byte limit",
+    "[2026-12-07 05:00:04] [ALLOW]    (Layer 1) | dcc52475 | agent\\u2192server [srv:745b34d405f0] [prof:balanced] [risk:100.00/NONE] [return_large_text] \ufffd All layers passed.",
+    "[Vanguard] Blocking large response: Large payload blocked: 6,156 bytes exceeds 10,240 byte limit"
+  ]
+}

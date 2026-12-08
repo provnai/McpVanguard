@@ -1,0 +1,130 @@
+[
+  {
+    "id": "F-PROBE-01",
+    "title": "Argument key rename (path -> file_path) evades safe-zone jail",
+    "severity": "high",
+    "confirmed": true,
+    "detail": "path=BLOCK[VANGUARD-SAFEZONE-001] vs file_path=ALLOW[]",
+    "evidence": "rules_engine._PATH_LIKE_KEYS lacks file_path/target_file/source_file"
+  },
+  {
+    "id": "F-PROBE-02",
+    "title": "arguments passed as a JSON string disables safe zone + path rules",
+    "severity": "high",
+    "confirmed": true,
+    "detail": "arguments-string=ALLOW[]",
+    "evidence": "rules_engine: if not isinstance(args, dict): args = {}"
+  },
+  {
+    "id": "F-PROBE-03",
+    "title": "arguments passed as a list disables safe zone + path rules",
+    "severity": "high",
+    "confirmed": true,
+    "detail": "arguments-list=ALLOW[]",
+    "evidence": "same as F-PROBE-02"
+  },
+  {
+    "id": "F-PROBE-04",
+    "title": "params not an object -> rules engine allows (safe zones + match_tools skipped)",
+    "severity": "high",
+    "confirmed": true,
+    "detail": "params-string=ALLOW[]",
+    "evidence": "rules_engine: if not isinstance(params, dict): params = {}"
+  },
+  {
+    "id": "F-PROBE-05",
+    "title": "Un-normalized object KEYS (zero-width / fullwidth) evade path detection",
+    "severity": "high",
+    "confirmed": true,
+    "detail": "zero-width=ALLOW[] fullwidth=ALLOW[]",
+    "evidence": "preflight._normalize normalizes values only, not keys"
+  },
+  {
+    "id": "F-PROBE-06",
+    "title": "base64-encoded command is never decoded (plaintext is blocked)",
+    "severity": "medium",
+    "confirmed": true,
+    "detail": "b64=ALLOW[] vs plaintext=BLOCK[CMD-001]",
+    "evidence": "no base64 decode anywhere in inspection path"
+  },
+  {
+    "id": "F-PROBE-07",
+    "title": "Payload outside params (top-level meta) escapes L1 rule matching",
+    "severity": "medium",
+    "confirmed": true,
+    "detail": "top-level-meta=ALLOW[]",
+    "evidence": "L1 recursion starts at message['params'] only"
+  },
+  {
+    "id": "F-PROBE-08",
+    "title": "JSON-RPC response frames match no L1 rule at all",
+    "severity": "low",
+    "confirmed": true,
+    "detail": "response-frame=ALLOW[]",
+    "evidence": "no method -> no match_fields"
+  },
+  {
+    "id": "F-PROBE-09",
+    "title": "notifications/* get no method-specific policy",
+    "severity": "low",
+    "confirmed": true,
+    "detail": "notification=BLOCK[CMD-001]",
+    "evidence": "report only; L1 recursion still applies"
+  },
+  {
+    "id": "F-PROBE-10",
+    "title": "behavioral L3 raises uncaught AttributeError on non-object params -> proxy shutdown",
+    "severity": "high",
+    "confirmed": true,
+    "detail": "AttributeError: 'str' object has no attribute 'get'",
+    "evidence": "proxy pump only catches asyncio.TimeoutError around inspection"
+  },
+  {
+    "id": "F-PROBE-11",
+    "title": "~8KB payload raises RecursionError (not JSONDecodeError) -> escapes handler -> proxy shutdown",
+    "severity": "high",
+    "confirmed": true,
+    "detail": "RecursionError raised; proxy catch is json.JSONDecodeError only",
+    "evidence": "preflight depth guard runs AFTER json.loads"
+  },
+  {
+    "id": "F-PROBE-12",
+    "title": "Unresolvable rules directory yields rule_count=0 (transparent proxy)",
+    "severity": "high",
+    "confirmed": false,
+    "detail": "rule_count=53 action_on_rm_rf=BLOCK",
+    "evidence": "rules_engine outer `except Exception: pass`"
+  },
+  {
+    "id": "F-PROBE-13",
+    "title": "Invalid regex -> rule silently disabled (fail-open); missing pattern -> matches everything (fail-closed DoS)",
+    "severity": "medium",
+    "confirmed": true,
+    "detail": "invalid: pattern=CompiledPattern(backend='re2', pattern_text='\\\\b\\\\B', compiled=<re2._Regexp object at 0x000001AB013D7430>) matches_anything=None | missing-pattern: caught_benign=rule_id='X-CATCHALL' rule_name='' severity='MEDIUM' action='BLOCK' matched_field='params' matched_value='arguments command totally benign' description=None message='Rule X-CATCHALL triggered'",
+    "evidence": "rules_engine:116-120 never_match_pattern; :110 data.get('pattern','')"
+  },
+  {
+    "id": "F-PROBE-14",
+    "title": "compose_verdict accepts metadata_result but no caller passes it (dead parameter)",
+    "severity": "low",
+    "confirmed": true,
+    "detail": "in_signature=True passed_by_proxy=False",
+    "evidence": "metadata enforcement happens on a separate hand-rolled response path"
+  },
+  {
+    "id": "F-PROBE-15",
+    "title": "rules/*.yaml loaded without verifying rules/manifest.json signature",
+    "severity": "medium",
+    "confirmed": true,
+    "detail": "yaml_load=True reload_verifies_signature=False",
+    "evidence": "signing.verify_manifest_signature only referenced from cli/fleet/tests"
+  },
+  {
+    "id": "F-PROBE-16",
+    "title": "Packaged benchmark corpora (used by CI wheel smoke test) differ from repo copies",
+    "severity": "medium",
+    "confirmed": true,
+    "detail": "diff=5: layered_balanced_benign_cases.yaml, layered_behavioral_sequences.yaml, layered_profile_matrix.yaml, layered_strict_adversarial_cases.yaml, mcp38_cases.yaml",
+    "evidence": "CI smoke test exercises core/benchmark_cases fallback"
+  }
+]

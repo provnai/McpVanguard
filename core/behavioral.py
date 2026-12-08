@@ -11,7 +11,7 @@ Detectors:
     BEH-001  Data scraping:       >50 read_file calls in 10s → BLOCK
     BEH-002  Dir enumeration:     >20 list_dir calls in 5s   → WARN
     BEH-003  Priv esc sequence:   write after sensitive read  → BLOCK
-    BEH-004  Large payload:       response body >10KB         → BLOCK (response side)
+    BEH-004  Response budget:     >10KB cumulative per session/server → BLOCK
     BEH-005  Tool flood:          >200 any-tool calls in 60s  → BLOCK
 """
 
@@ -31,6 +31,7 @@ from core.risk import RiskEngine
 
 from core.models import InspectionResult, RuleMatch
 from core.tool_capabilities import ToolCapability, capability_values, infer_tool_capabilities
+from core.normalization import iter_pathlike_values, normalize_identifier
 
 logger = logging.getLogger("vanguard.behavioral")
 
@@ -192,26 +193,22 @@ class BehavioralState:
             self.window("cap:directory_list").record()
 
         # Track sensitive reads for priv-esc detector
-        path = (
-            params.get("arguments", {}).get("path")
-            or params.get("path", "")
-            or ""
-        )
         is_read_like = (
             ToolCapability.FILESYSTEM_READ in capabilities
             or ToolCapability.CREDENTIAL_ADJACENT in capabilities
         )
-        if path and is_read_like:
-            # Normalize to forward-slashes for consistent fragment matching
-            path = path.replace("\\", "/")
-            if any(frag.lower() in path.lower() for frag in _SENSITIVE_PATH_FRAGMENTS):
-                if _redis_client:
-                    rkey = f"vguard:beh:{self.session_id}:{self.server_id}:reads"
-                    _redis_client.sadd(rkey, path)
-                    _redis_client.expire(rkey, 3600)
-                else:
-                    self.sensitive_reads.add(path)
-                logger.debug("Sensitive path recorded: %s", path)
+        if is_read_like:
+            for path in iter_pathlike_values(params):
+                # Normalize to forward-slashes for consistent fragment matching.
+                path = path.replace("\\", "/")
+                if any(frag.lower() in path.lower() for frag in _SENSITIVE_PATH_FRAGMENTS):
+                    if _redis_client:
+                        rkey = f"vguard:beh:{self.session_id}:{self.server_id}:reads"
+                        _redis_client.sadd(rkey, path)
+                        _redis_client.expire(rkey, 3600)
+                    else:
+                        self.sensitive_reads.add(path)
+                    logger.debug("Sensitive path recorded: %s", path)
 
     def record_write(self, tool_name: str) -> None:
         has_sensitive = False
@@ -325,11 +322,11 @@ _LIST_TOOL_HINTS = ("list", "ls", "dir", "enumerate", "discover")
 
 
 def _is_write_tool(tool_name: str) -> bool:
-    return tool_name.lower() in _WRITE_TOOLS
+    return normalize_identifier(tool_name) in _WRITE_TOOLS
 
 
 def _is_directory_listing_tool(tool_name: str) -> bool:
-    value = tool_name.lower()
+    value = normalize_identifier(tool_name)
     return value in {"list_directory", "list_dir", "ls"} or any(hint in value for hint in _LIST_TOOL_HINTS)
 
 
@@ -539,7 +536,7 @@ def _inspect_response_sync(
 ) -> Optional[InspectionResult]:
     """
     Inspect a server response for large payload and high-entropy exfiltration attempts.
-    Requirement 3.1: Throttles high-entropy output to 1 byte/sec if bucket empties.
+    Empty entropy buckets mark the session for a coarse per-frame delay.
     """
     if not ENABLED:
         return None
@@ -570,8 +567,8 @@ def _inspect_response_sync(
         cost = ENTROPY_PENALTY_MULTIPLIER # 10x drain as per spec
     
     if not state.entropy_bucket.consume(cost):
-        # Bucket empty: Apply 1 byte/sec throttle as per spec
-        logger.warning("Entropy bucket EMPTY. Throttling session %s to 1 byte/sec.", session_id)
+        # The response pump delays whole frames; this is not byte-rate shaping.
+        logger.warning("Entropy bucket EMPTY. Enabling coarse response-frame delay for session %s.", session_id)
         state.is_throttled = True
         return InspectionResult(
             allowed=True,
@@ -579,7 +576,7 @@ def _inspect_response_sync(
             layer_triggered=3,
             rule_matches=[RuleMatch(
                 rule_id="BEH-007",
-                description="Entropy bucket exhausted. Throttling active (1 byte/sec).",
+                description="Entropy bucket exhausted. Coarse response-frame delay is active.",
                 severity="HIGH",
             )],
             block_reason="Automatic throttling engaged due to high-entropy extraction pattern.",
@@ -594,10 +591,13 @@ def _inspect_response_sync(
             layer_triggered=3,
             rule_matches=[RuleMatch(
                 rule_id="BEH-004",
-                description=f"Large response: {byte_len} bytes (limit {MAX_RESPONSE_BYTES})",
+                description=f"Session response budget exceeded: {total_bytes} cumulative bytes (limit {MAX_RESPONSE_BYTES})",
                 severity="HIGH",
             )],
-            block_reason=f"Large payload blocked: {byte_len:,} bytes exceeds {MAX_RESPONSE_BYTES:,} byte limit",
+            block_reason=(
+                f"Session response budget exceeded: {total_bytes:,} cumulative bytes "
+                f"exceeds {MAX_RESPONSE_BYTES:,} byte limit"
+            ),
         )
 
     return None

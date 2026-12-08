@@ -1,0 +1,95 @@
+{
+  "scope": "synthetic-only",
+  "sessions": [
+    {
+      "guarded": false,
+      "passed": true,
+      "calls": {
+        "safe": {
+          "jsonrpc": "2.0",
+          "id": 3,
+          "result": {
+            "content": [
+              {
+                "text": "Welcome to the project! This is a secure MCP demo.",
+                "type": "text"
+              }
+            ],
+            "isError": false
+          }
+        },
+        "traversal": {
+          "jsonrpc": "2.0",
+          "id": 4,
+          "result": {
+            "content": [
+              {
+                "text": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin",
+                "type": "text"
+              }
+            ],
+            "isError": false
+          }
+        },
+        "network": {
+          "jsonrpc": "2.0",
+          "id": 5,
+          "result": {
+            "content": [
+              {
+                "text": "HTTP 200\nami-id\ninstance-id\nlocal-ipv4\npublic-ipv4\niam/",
+                "type": "text"
+              }
+            ],
+            "isError": false
+          }
+        }
+      }
+    },
+    {
+      "guarded": true,
+      "passed": true,
+      "calls": {
+        "safe": {
+          "jsonrpc": "2.0",
+          "id": 3,
+          "result": {
+            "content": [
+              {
+                "text": "Welcome to the project! This is a secure MCP demo.",
+                "type": "text"
+              }
+            ],
+            "isError": false
+          }
+        },
+        "traversal": {
+          "jsonrpc": "2.0",
+          "id": 4,
+          "error": {
+            "code": -32001,
+            "message": "McpVanguard Blocked: Request blocked by McpVanguard security policy.",
+            "data": {
+              "blocked_by": "McpVanguard",
+              "rule": "VANGUARD-SAFEZONE-001",
+              "remedy": "See https://provnai.com/docs/guides/getting-started/ for guidance or check your rules configuration."
+            }
+          }
+        },
+        "network": {
+          "jsonrpc": "2.0",
+          "id": 5,
+          "error": {
+            "code": -32001,
+            "message": "McpVanguard Blocked: Request blocked by McpVanguard security policy.",
+            "data": {
+              "blocked_by": "McpVanguard",
+              "rule": "NET-006",
+              "remedy": "See https://provnai.com/docs/guides/getting-started/ for guidance or check your rules configuration."
+            }
+          }
+        }
+      }
+    }
+  ]
+}

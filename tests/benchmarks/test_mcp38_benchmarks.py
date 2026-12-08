@@ -1,12 +1,71 @@
 from __future__ import annotations
 
+from unittest.mock import patch
+
+from core.models import InspectionResult, RuleMatch
 from core.benchmarks import (
+    BenchmarkCase,
     KNOWN_HARNESSES,
+    evaluate_case,
     evaluate_cases,
     load_cases,
     run_case,
     summarize_evaluations,
 )
+
+
+def test_monitor_shadow_blocks_are_reported_as_profile_deltas(monkeypatch):
+    case = BenchmarkCase(
+        case_id="monitor-would-block",
+        public_case_id="mcpv:test:monitor-would-block",
+        source_corpus="test",
+        mcp38_id="MCP-04",
+        title="monitor preserves would-block without enforcement",
+        harness="rules_engine",
+        expected_action="BLOCK",
+        input={},
+        expected_rule_id="AUTH-ROLE-001",
+    )
+    result = InspectionResult(
+        allowed=True,
+        action="SHADOW-BLOCK",
+        rule_matches=[RuleMatch(rule_id="AUTH-ROLE-001", severity="HIGH")],
+    )
+    monkeypatch.setenv("VANGUARD_PROFILE", "monitor")
+    with patch("core.benchmarks.run_case", return_value=result):
+        evaluation = evaluate_case(case)
+
+    assert evaluation.profile_delta is True
+    assert evaluation.passed is False
+    assert evaluation.actual_action == "SHADOW-BLOCK"
+    assert "still forwarded" in evaluation.details
+
+
+def test_strict_overlay_escalation_is_reported_as_profile_delta(monkeypatch):
+    case = BenchmarkCase(
+        case_id="strict-escalation",
+        public_case_id="mcpv:test:strict-escalation",
+        source_corpus="test",
+        mcp38_id="MCP-31",
+        title="strict overlay escalates baseline warning",
+        harness="rules_engine",
+        expected_action="WARN",
+        input={},
+        expected_rule_id="NET-004",
+    )
+    result = InspectionResult(
+        allowed=False,
+        action="BLOCK",
+        rule_matches=[RuleMatch(rule_id="STRICT-NET-001", severity="HIGH")],
+    )
+    monkeypatch.setenv("VANGUARD_PROFILE", "strict")
+    with patch("core.benchmarks.run_case", return_value=result):
+        evaluation = evaluate_case(case)
+
+    assert evaluation.profile_delta is True
+    assert evaluation.passed is False
+    assert evaluation.actual_action == "BLOCK"
+    assert "escalated expected WARN" in evaluation.details
 
 
 def test_mcp38_benchmark_corpus_is_well_formed():

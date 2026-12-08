@@ -209,7 +209,7 @@ def make_block_response(request_id: Any, reason: str, rule_id: str = "VANGUARD")
             "data": {
                 "blocked_by": "McpVanguard",
                 "rule": rule_id,
-                "remedy": "Visit https://provnai.com/vanguard/policy for help or check your rules configuration."
+                "remedy": "See https://provnai.com/docs/guides/getting-started/ for guidance or check your rules configuration."
             }
         }
     }

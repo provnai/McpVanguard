@@ -84,8 +84,8 @@ async def test_enrich_tool_list_exposes_mutating_management_tools_to_operator_sc
         config=config,
         principal=AuthPrincipal(
             principal_id="operator",
-            auth_type="jwt",
-            attributes={"token_scope": ["vanguard:admin"]},
+            auth_type="bearer",
+            attributes={"token_scope": ["vanguard:admin"], "claims_verified": True},
         ),
     )
 

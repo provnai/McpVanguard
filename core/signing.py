@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import tempfile
 from typing import Any, Optional
 
 from cryptography.exceptions import InvalidSignature
@@ -21,8 +22,20 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 )
 
 RULE_SIGNATURE = "manifest.sig.json"
+RULE_MANIFEST = "manifest.json"
 SIGNATURE_VERSION = 1
 SIGNATURE_ALGORITHM = "ed25519"
+RULE_FILES = frozenset({
+    "commands.yaml", "filesystem.yaml", "network.yaml", "privilege.yaml", "jailbreak.yaml",
+})
+
+# Strict overlay rules ship with the source tree but are not part of the
+# detached upstream manifest. Pin this vendor policy until the signing key can
+# publish a manifest that covers it. Safe Zones are intentionally operator-
+# owned and configurable, so they are not vendor-signature inputs.
+PINNED_VENDOR_POLICY_FILES = {
+    "strict_overlay.yaml": "1f59e7c6005deed78eebcc0e3170a3aff519f244810c7cfe1cb7d7091ef7a44b",
+}
 
 # Pinned signers trusted for official McpVanguard rule updates.
 # The public key value is a base64-encoded 32-byte Ed25519 public key.
@@ -49,6 +62,30 @@ def canonicalize_manifest(manifest: dict[str, Any]) -> bytes:
 
 def manifest_sha256(manifest: dict[str, Any]) -> str:
     return hashlib.sha256(canonicalize_manifest(manifest)).hexdigest()
+
+
+def validate_rule_manifest(manifest: Any) -> dict[str, dict[str, str]]:
+    """Validate the rule bundle's schema and constrain entries to known files."""
+    if (
+        not isinstance(manifest, dict)
+        or type(manifest.get("version")) is not int
+        or manifest.get("version") != 1
+    ):
+        raise ValueError("Rule manifest must be an object with version 1.")
+    rules = manifest.get("rules")
+    if not isinstance(rules, dict) or not rules:
+        raise ValueError("Rule manifest is missing the required 'rules' mapping.")
+    validated: dict[str, dict[str, str]] = {}
+    for filename, entry in rules.items():
+        if not isinstance(filename, str) or filename not in RULE_FILES:
+            raise ValueError(f"Rule manifest contains unsupported filename: {filename!r}.")
+        if not isinstance(entry, dict):
+            raise ValueError(f"Rule manifest entry for {filename} must be an object.")
+        digest = entry.get("sha256")
+        if not isinstance(digest, str) or len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
+            raise ValueError(f"Rule manifest entry for {filename} has an invalid SHA-256 digest.")
+        validated[filename] = {"sha256": digest}
+    return validated
 
 
 def _decode_public_key(public_key_b64: str) -> bytes:
@@ -190,6 +227,8 @@ def build_rules_manifest(rules_dir: str | os.PathLike[str], filenames: list[str]
     rules_path = Path(rules_dir)
     rules: dict[str, dict[str, str]] = {}
     for filename in filenames:
+        if filename not in RULE_FILES:
+            raise ValueError(f"Unsupported rule filename: {filename!r}.")
         content = (rules_path / filename).read_text(encoding="utf-8")
         rules[filename] = {
             "sha256": hashlib.sha256(content.encode("utf-8")).hexdigest()
@@ -198,3 +237,79 @@ def build_rules_manifest(rules_dir: str | os.PathLike[str], filenames: list[str]
         "version": 1,
         "rules": rules,
     }
+
+
+def install_rule_bundle_atomically(
+    rules_dir: str | os.PathLike[str],
+    rule_files: dict[str, bytes],
+    manifest: dict[str, Any],
+    signature_doc: dict[str, Any] | None,
+    trusted_signers: dict[str, dict[str, str]] | None = None,
+) -> None:
+    """Verify staged file hashes, then replace a rule bundle with rollback on error."""
+    validated = validate_rule_manifest(manifest)
+    if signature_doc is not None:
+        verify_manifest_signature(
+            manifest,
+            signature_doc,
+            trusted_signers if trusted_signers is not None else load_trusted_signers(),
+        )
+    for filename, content in rule_files.items():
+        if filename not in validated or not isinstance(content, bytes):
+            raise ValueError(f"Invalid staged rule file {filename!r}.")
+        normalized_content = content.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+        actual = hashlib.sha256(normalized_content).hexdigest()
+        if actual != validated[filename]["sha256"]:
+            raise ValueError(f"Staged rule hash mismatch for {filename}.")
+
+    root = Path(rules_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    payloads = {name: content for name, content in rule_files.items()}
+    payloads[RULE_MANIFEST] = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
+    if signature_doc is not None:
+        payloads[RULE_SIGNATURE] = (json.dumps(signature_doc, indent=2) + "\n").encode("utf-8")
+    names = list(payloads)
+    if signature_doc is None and (root / RULE_SIGNATURE).exists():
+        names.append(RULE_SIGNATURE)
+
+    for name in names:
+        destination = root / name
+        if destination.is_symlink() or (destination.exists() and not destination.is_file()):
+            raise ValueError(f"Rule bundle destination is not a regular file: {name}.")
+
+    snapshots = {name: (root / name).read_bytes() if (root / name).is_file() else None for name in names}
+    staged: dict[str, Path] = {}
+    try:
+        for name, content in payloads.items():
+            fd, temp_name = tempfile.mkstemp(prefix=f".{name}.", suffix=".stage", dir=root)
+            temp_path = Path(temp_name)
+            staged[name] = temp_path
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
+
+        # Install rules first and trust metadata last. A process crash mid-swap
+        # leaves a detectable hash/signature mismatch, so reload remains closed.
+        order = [name for name in rule_files if name in staged]
+        order.extend([RULE_MANIFEST, RULE_SIGNATURE] if signature_doc is not None else [RULE_MANIFEST])
+        for name in order:
+            os.replace(staged.pop(name), root / name)
+        if signature_doc is None:
+            (root / RULE_SIGNATURE).unlink(missing_ok=True)
+    except Exception:
+        for name, original in snapshots.items():
+            destination = root / name
+            if original is None:
+                destination.unlink(missing_ok=True)
+                continue
+            fd, temp_name = tempfile.mkstemp(prefix=f".{name}.", suffix=".rollback", dir=root)
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(original)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp_name, destination)
+        raise
+    finally:
+        for temp_path in staged.values():
+            temp_path.unlink(missing_ok=True)

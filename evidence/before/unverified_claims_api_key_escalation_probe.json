@@ -1,0 +1,50 @@
+{
+  "probe": "api_key_plus_unverified_bearer_claims_operator_escalation",
+  "configured_auth_mode": "api_key",
+  "x_api_key_valid": true,
+  "bearer_signature": "synthetic invalid/unsigned token",
+  "auth_accepted": true,
+  "auth_type": "bearer",
+  "claims_verified": false,
+  "bearer_claim_policy": "block",
+  "configured_claim_expectations": {
+    "issuer": "https://trusted.example",
+    "audience": [
+      "mcpvanguard"
+    ],
+    "required_claims": [
+      "sub",
+      "jti"
+    ],
+    "required_scopes": [
+      "scope:admin"
+    ]
+  },
+  "auth_warnings": [],
+  "principal_roles": [
+    "authenticated",
+    "admin"
+  ],
+  "principal_token_scopes": [
+    "scope:admin"
+  ],
+  "management_gate_saw_admin": true,
+  "management_plane_mode": "operator_only",
+  "api_key_only_control": {
+    "roles": [
+      "authenticated"
+    ],
+    "admin_gate": false,
+    "mutating_tool_result": "Mutating management op 'vanguard_apply_rule' requires admin scope; principal lacks required role.",
+    "in_memory_rule_engine_calls": []
+  },
+  "mutating_tool_result": "Applied 1 runtime rule(s): SYNTHETIC-IN-MEMORY-RULE",
+  "in_memory_rule_engine_calls": [
+    {
+      "rule_yaml": "id: SYNTHETIC-IN-MEMORY-RULE\nmatch: inert-probe\n",
+      "source_file": "runtime"
+    }
+  ],
+  "persistent_rule_files_changed": false,
+  "note": "The valid API key authenticates the request, but the concurrently supplied unsigned Bearer token's claims are copied into an unverified principal and authorize operator_only mutation. The rule engine is an in-memory stub; no persistent policy or upstream action occurred."
+}

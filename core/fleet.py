@@ -116,6 +116,15 @@ class FleetSyncWorker:
                 logger.error("FleetSync: Remote manifest is unsigned and allow_unsigned=False. Aborting sync.")
                 return False
 
+            try:
+                remote_rules = signing.validate_rule_manifest(manifest)
+            except Exception as e:
+                logger.error("FleetSync: Invalid rule manifest: %s", e)
+                return False
+            if set(remote_rules) != set(signing.RULE_FILES):
+                logger.error("FleetSync: Manifest does not cover the complete vendor rule set. Aborting sync.")
+                return False
+
             if signature_doc:
                 try:
                     trusted_signers = signing.load_trusted_signers()
@@ -126,7 +135,6 @@ class FleetSyncWorker:
                     return False
 
             # 3. Check for updates based on SHA256 hashes in manifest
-            remote_rules = manifest.get("rules", {})
             download_list: list[str] = []
             
             for filename, entry in remote_rules.items():
@@ -137,16 +145,29 @@ class FleetSyncWorker:
                     download_list.append(filename)
                     continue
                 
-                local_sha = hashlib.sha256(local_file.read_bytes()).hexdigest()
+                local_sha = hashlib.sha256(local_file.read_text(encoding="utf-8").encode("utf-8")).hexdigest()
                 if local_sha != remote_sha:
                     download_list.append(filename)
 
-            if not download_list:
+            expected_manifest = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
+            metadata_stale = not (self.rules_dir / signing.RULE_MANIFEST).is_file() or (
+                (self.rules_dir / signing.RULE_MANIFEST).read_bytes() != expected_manifest
+            )
+            if signature_doc is not None:
+                expected_signature = (json.dumps(signature_doc, indent=2) + "\n").encode("utf-8")
+                metadata_stale = metadata_stale or not (self.rules_dir / signing.RULE_SIGNATURE).is_file() or (
+                    (self.rules_dir / signing.RULE_SIGNATURE).read_bytes() != expected_signature
+                )
+            else:
+                metadata_stale = metadata_stale or (self.rules_dir / signing.RULE_SIGNATURE).exists()
+
+            if not download_list and not metadata_stale:
                 logger.debug("FleetSync: Local rules are already up to date.")
                 return False
 
             # 4. Download changed rules
             logger.info(f"FleetSync: Downloading {len(download_list)} updated rule(s) from {self.fleet_url}")
+            staged_rules: dict[str, bytes] = {}
             for filename in download_list:
                 rule_url = f"{self.fleet_url}/{filename}"
                 resp = await client.get(rule_url, headers=self._headers())
@@ -155,22 +176,27 @@ class FleetSyncWorker:
                 
                 # Double-verify against manifest hash
                 expected_sha = remote_rules[filename]["sha256"]
-                actual_sha = hashlib.sha256(content).hexdigest()
+                actual_sha = hashlib.sha256(content.replace(b"\r\n", b"\n")).hexdigest()
                 if actual_sha != expected_sha:
                     logger.error(f"FleetSync: Integrity mismatch for {filename} (expected {expected_sha}, got {actual_sha})")
                     return False
-                
-                # Stage to disk
-                self.rules_dir.mkdir(parents=True, exist_ok=True)
-                local_file = self.rules_dir / filename
-                local_file.write_bytes(content)
-                logger.info(f"FleetSync: Updated {filename}")
 
-            # 5. Persist the manifest and signature for offline persistence
-            # (Matches `vanguard update` behavior)
-            (self.rules_dir / signing.RULE_MANIFEST).write_text(json.dumps(manifest, indent=2))
-            if signature_doc:
-                (self.rules_dir / signing.RULE_SIGNATURE).write_text(json.dumps(signature_doc, indent=2))
+                staged_rules[filename] = content
+
+            # Validate every remote item before the first local write, then
+            # install with rollback on ordinary filesystem errors.
+            try:
+                signing.install_rule_bundle_atomically(
+                    self.rules_dir,
+                    staged_rules,
+                    manifest,
+                    signature_doc,
+                )
+            except Exception as e:
+                logger.error("FleetSync: Atomic rule installation failed: %s", e)
+                return False
+            for filename in download_list:
+                logger.info("FleetSync: Updated %s", filename)
 
             return True
 

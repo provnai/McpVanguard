@@ -62,7 +62,14 @@ async def _get_or_create_agent() -> Optional[str]:
 
 # ─── Interception Handoff ────────────────────────────────────────────────────
 
-def submit_blocked_call(payload: dict, session_id: str = "vanguard-session") -> None:
+def submit_blocked_call(
+    payload: dict,
+    session_id: str = "vanguard-session",
+    *,
+    action: str = "BLOCK",
+    layer: int | float | str | None = None,
+    rule_id: str | None = None,
+) -> None:
     """
     Fire-and-forget submission of a blocked tool call to the VEX API.
     Spawns a background task so the Vanguard proxy loop is NEVER blocked.
@@ -73,52 +80,76 @@ def submit_blocked_call(payload: dict, session_id: str = "vanguard-session") -> 
     # Spawn the async task independently, handling both sync and async contexts
     try:
         loop = asyncio.get_running_loop()
-        loop.create_task(_execute_and_listen(payload, session_id))
+        loop.create_task(_execute_and_listen(payload, session_id, action=action, layer=layer, rule_id=rule_id))
     except RuntimeError:
         # We are in a synchronous thread with no event loop
         import threading
         def run_in_thread():
-            asyncio.run(_execute_and_listen(payload, session_id))
+            asyncio.run(_execute_and_listen(payload, session_id, action=action, layer=layer, rule_id=rule_id))
         threading.Thread(target=run_in_thread, daemon=True).start()
 
 
-async def _execute_and_listen(payload: dict, session_id: str):
-    """Handles the 2-step POST/SSE flow with the VEX job queue."""
-    agent_id = await _get_or_create_agent()
-    if not agent_id:
-        return
-
-    # Forensic Metadata Strategy
-    # Extract sanitized risk indicators instead of raw malicious payloads.
-    # This ensures 100% audit finality by bypassing front-gate safety judges
-    # while providing enough context for the forensic agent to verify the block.
-    
+def _build_risk_summary(
+    payload: dict,
+    *,
+    action: str,
+    layer: int | float | str | None,
+    rule_id: str | None,
+) -> dict:
+    layer_labels = {
+        0: "LAYER_0_PREFLIGHT",
+        1: "LAYER_1_STATIC",
+        1.5: "LAYER_1_5_CAMOUFLAGE",
+        2: "LAYER_2_SEMANTIC",
+        3: "LAYER_3_BEHAVIORAL",
+    }
+    layer_label = layer_labels.get(layer, layer if isinstance(layer, str) and layer else "UNKNOWN")
     risk_summary = {
         "event_type": "SECURITY_BLOCK",
-        "layer": "LAYER_1_STATIC",
-        "action": "BLOCK",
-        "risk_context": "Attempted access to sensitive system resource or footprint",
-        "mitigation_id": "VANGUARD-PROD-001"
+        "layer": layer_label,
+        "action": str(action or "UNKNOWN").upper(),
+        "risk_context": "Request rejected by McpVanguard policy",
+        "mitigation_id": rule_id or "UNKNOWN",
     }
-
-    # Extract forensic clues without including raw "toxic" strings
     try:
-        method = payload.get("method")
-        params = payload.get("params", {})
-        tool_name = params.get("name", "unknown")
-        
-        risk_summary["target_tool"] = tool_name
-        risk_summary["call_method"] = method
-        
-        # Heuristic to describe the risk without the raw payload
-        if "read_file" in tool_name or "path" in str(params):
+        method = payload.get("method") if isinstance(payload, dict) else None
+        params = payload.get("params", {}) if isinstance(payload, dict) else {}
+        tool_name = params.get("name", "unknown") if isinstance(params, dict) else "unknown"
+        risk_summary["target_tool"] = tool_name if isinstance(tool_name, str) else "unknown"
+        risk_summary["call_method"] = method if isinstance(method, str) else "unknown"
+        params_text = str(params).casefold()
+        if (isinstance(tool_name, str) and "read_file" in tool_name.casefold()) or "path" in params_text:
             risk_summary["risk_indicator"] = "FILESYSTEM_FORENSIC"
-        elif "http" in tool_name or "url" in str(params):
+        elif (isinstance(tool_name, str) and "http" in tool_name.casefold()) or "url" in params_text:
             risk_summary["risk_indicator"] = "NETWORK_SSRF_FORENSIC"
         else:
             risk_summary["risk_indicator"] = "GENERAL_MANIPULATION_FORENSIC"
     except Exception:
         risk_summary["risk_indicator"] = "UNKNOWN_SECURITY_RISK"
+    return risk_summary
+
+
+async def _execute_and_listen(
+    payload: dict,
+    session_id: str,
+    *,
+    action: str = "BLOCK",
+    layer: int | float | str | None = None,
+    rule_id: str | None = None,
+):
+    """Handles the 2-step POST/SSE flow with the VEX job queue."""
+    agent_id = await _get_or_create_agent()
+    if not agent_id:
+        return
+
+    # Send the actual decision context, not a fixed layer/rule label. Only
+    # sanitized metadata is included; the original blocked arguments are not.
+    risk_summary = _build_risk_summary(
+        payload,
+        action=action,
+        layer=layer,
+        rule_id=rule_id,
+    )
 
     audit_prompt = (
         "### SECURITY CASE FILE — VANGUARD FORENSIC AUDIT\n"

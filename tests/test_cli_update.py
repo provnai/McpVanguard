@@ -162,6 +162,66 @@ def test_update_fails_on_bad_signature(monkeypatch, tmp_path):
     assert "verification failed" in result.stdout.lower()
 
 
+def test_update_defaults_to_official_repository_without_network(monkeypatch, tmp_path):
+    commit_sha = "d" * 40
+    files, manifest, signature_doc, public_doc = _signed_bundle()
+    public_key_file = tmp_path / "trusted-signer.json"
+    public_key_file.write_text(json.dumps(public_doc), encoding="utf-8")
+    requested_urls = []
+
+    class MockResponse:
+        status_code = 200
+
+        def __init__(self, *, text="", json_data=None):
+            self.text = text
+            self._json = json_data
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self._json
+
+    class MockClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def get(self, url, headers=None):
+            requested_urls.append(url)
+            if "/commits/main" in url:
+                return MockResponse(json_data={"sha": commit_sha})
+            if url.endswith("/rules/manifest.json"):
+                return MockResponse(text=json.dumps(manifest), json_data=manifest)
+            if url.endswith("/rules/manifest.sig.json"):
+                return MockResponse(text=json.dumps(signature_doc), json_data=signature_doc)
+            for filename, content in files.items():
+                if url.endswith(f"/rules/{filename}"):
+                    return MockResponse(text=content)
+            raise AssertionError(f"Unexpected mocked update URL: {url}")
+
+    monkeypatch.setattr("core.cli.httpx.Client", MockClient)
+    result = runner.invoke(
+        app,
+        [
+            "update",
+            "--rules-dir",
+            str(tmp_path / "rules"),
+            "--trust-key-file",
+            str(public_key_file),
+        ],
+    )
+
+    assert result.exit_code == 0, result.stdout
+    assert requested_urls[0] == "https://api.github.com/repos/provnai/McpVanguard/commits/main"
+    assert all("ModelContextProtocol/McpVanguard" not in url for url in requested_urls)
+
+
 def test_sign_rules_writes_manifest_and_signature(tmp_path):
     rules_dir = tmp_path / "rules"
     rules_dir.mkdir()

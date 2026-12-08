@@ -14,6 +14,8 @@ from collections import deque
 from importlib import resources
 from pathlib import Path
 
+from core.signing import RULE_MANIFEST, RULE_SIGNATURE
+
 
 def _require(condition: bool, message: object) -> None:
     if not condition:
@@ -121,7 +123,7 @@ def verify_demo() -> dict:
         root = Path(directory)
         (root / "rules").mkdir()
         for resource in resources.files("rules").iterdir():
-            if resource.name.endswith(".yaml"):
+            if resource.name.endswith(".yaml") or resource.name in {RULE_MANIFEST, RULE_SIGNATURE}:
                 (root / "rules" / resource.name).write_bytes(resource.read_bytes())
         # Deliberately allow only the demo's in-memory docs; no real files are read.
         (root / "rules" / "safe_zones.yaml").write_text(

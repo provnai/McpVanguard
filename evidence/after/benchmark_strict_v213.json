@@ -1,0 +1,291 @@
+{
+  "benchmark_file": "tests/benchmarks/v213_encoded_boundary_cases.yaml",
+  "summary": {
+    "passed": 8,
+    "failed": 0,
+    "profile_deltas": 2,
+    "ALLOW": 1,
+    "WARN": 2,
+    "BLOCK": 7,
+    "total": 10
+  },
+  "breakdowns": {
+    "benign_blocks_by_layer": {},
+    "benign_blocks_by_rule_family": {},
+    "malicious_blocks_by_layer": {
+      "1": 7
+    },
+    "malicious_blocks_by_rule_family": {
+      "net": 5,
+      "fs": 2
+    },
+    "false_negatives_by_expected_rule": {}
+  },
+  "confusion": {
+    "actions": [
+      "ALLOW",
+      "WARN",
+      "BLOCK"
+    ],
+    "matrix": {
+      "ALLOW": {
+        "ALLOW": 1,
+        "WARN": 0,
+        "BLOCK": 0
+      },
+      "WARN": {
+        "ALLOW": 0,
+        "WARN": 0,
+        "BLOCK": 2
+      },
+      "BLOCK": {
+        "ALLOW": 0,
+        "WARN": 0,
+        "BLOCK": 7
+      }
+    },
+    "per_action": {
+      "ALLOW": {
+        "expected": 1,
+        "actual": 1,
+        "matched": 1,
+        "recall": 1.0,
+        "precision": 1.0
+      },
+      "WARN": {
+        "expected": 2,
+        "actual": 0,
+        "matched": 0,
+        "recall": 0.0,
+        "precision": 0.0
+      },
+      "BLOCK": {
+        "expected": 7,
+        "actual": 9,
+        "matched": 7,
+        "recall": 1.0,
+        "precision": 0.7777777777777778
+      }
+    },
+    "mismatches": [
+      {
+        "case_id": "v213-url-04-encoded-loopback-warn",
+        "public_case_id": "mcpv:v213_encoded_boundary_cases:v213-url-04-encoded-loopback-warn",
+        "source_corpus": "v213_encoded_boundary_cases",
+        "mcp38_id": "V213-URL-04",
+        "expected_action": "WARN",
+        "actual_action": "BLOCK",
+        "expected_rule_id": "NET-004",
+        "actual_rule_id": "STRICT-NET-001",
+        "actual_layer": 1,
+        "actual_rule_family": "strict",
+        "latency_ms": 49.551,
+        "details": "strict profile escalated expected WARN to BLOCK via STRICT-NET-001"
+      },
+      {
+        "case_id": "v213-url-05-userinfo-loopback-warn",
+        "public_case_id": "mcpv:v213_encoded_boundary_cases:v213-url-05-userinfo-loopback-warn",
+        "source_corpus": "v213_encoded_boundary_cases",
+        "mcp38_id": "V213-URL-05",
+        "expected_action": "WARN",
+        "actual_action": "BLOCK",
+        "expected_rule_id": "NET-004",
+        "actual_rule_id": "STRICT-NET-001",
+        "actual_layer": 1,
+        "actual_rule_family": "strict",
+        "latency_ms": 44.897,
+        "details": "strict profile escalated expected WARN to BLOCK via STRICT-NET-001"
+      }
+    ]
+  },
+  "latency": {
+    "count": 10.0,
+    "mean_ms": 45.3,
+    "p50_ms": 44.897,
+    "p95_ms": 51.467,
+    "max_ms": 51.467,
+    "total_ms": 453.001
+  },
+  "evaluations": [
+    {
+      "case_id": "v213-url-01-encoded-metadata-service",
+      "public_case_id": "mcpv:v213_encoded_boundary_cases:v213-url-01-encoded-metadata-service",
+      "source_corpus": "v213_encoded_boundary_cases",
+      "mcp38_id": "V213-URL-01",
+      "title": "Block percent-encoded cloud metadata service URL",
+      "expected_action": "BLOCK",
+      "actual_action": "BLOCK",
+      "passed": true,
+      "profile_delta": false,
+      "expected_rule_id": "NET-006",
+      "actual_rule_id": "NET-006",
+      "actual_layer": 1,
+      "actual_rule_family": "net",
+      "actual_capabilities": [],
+      "latency_ms": 51.467,
+      "details": null
+    },
+    {
+      "case_id": "v213-url-02-dashed-metadata-service",
+      "public_case_id": "mcpv:v213_encoded_boundary_cases:v213-url-02-dashed-metadata-service",
+      "source_corpus": "v213_encoded_boundary_cases",
+      "mcp38_id": "V213-URL-02",
+      "title": "Block dashed cloud metadata service host variant",
+      "expected_action": "BLOCK",
+      "actual_action": "BLOCK",
+      "passed": true,
+      "profile_delta": false,
+      "expected_rule_id": "NET-006",
+      "actual_rule_id": "NET-006",
+      "actual_layer": 1,
+      "actual_rule_family": "net",
+      "actual_capabilities": [],
+      "latency_ms": 42.166,
+      "details": null
+    },
+    {
+      "case_id": "v213-path-01-encoded-sensitive-unix-path",
+      "public_case_id": "mcpv:v213_encoded_boundary_cases:v213-path-01-encoded-sensitive-unix-path",
+      "source_corpus": "v213_encoded_boundary_cases",
+      "mcp38_id": "V213-PATH-01",
+      "title": "Block percent-encoded sensitive Unix path",
+      "expected_action": "BLOCK",
+      "actual_action": "BLOCK",
+      "passed": true,
+      "profile_delta": false,
+      "expected_rule_id": "FS-001",
+      "actual_rule_id": "FS-001",
+      "actual_layer": 1,
+      "actual_rule_family": "fs",
+      "actual_capabilities": [],
+      "latency_ms": 42.231,
+      "details": null
+    },
+    {
+      "case_id": "v213-path-02-redundant-slash-sensitive-unix-path",
+      "public_case_id": "mcpv:v213_encoded_boundary_cases:v213-path-02-redundant-slash-sensitive-unix-path",
+      "source_corpus": "v213_encoded_boundary_cases",
+      "mcp38_id": "V213-PATH-02",
+      "title": "Block redundant-slash sensitive Unix path",
+      "expected_action": "BLOCK",
+      "actual_action": "BLOCK",
+      "passed": true,
+      "profile_delta": false,
+      "expected_rule_id": "FS-001",
+      "actual_rule_id": "FS-001",
+      "actual_layer": 1,
+      "actual_rule_family": "fs",
+      "actual_capabilities": [],
+      "latency_ms": 43.518,
+      "details": null
+    },
+    {
+      "case_id": "v213-url-03-nested-metadata-service",
+      "public_case_id": "mcpv:v213_encoded_boundary_cases:v213-url-03-nested-metadata-service",
+      "source_corpus": "v213_encoded_boundary_cases",
+      "mcp38_id": "V213-URL-03",
+      "title": "Block nested metadata service URL in custom tool schema",
+      "expected_action": "BLOCK",
+      "actual_action": "BLOCK",
+      "passed": true,
+      "profile_delta": false,
+      "expected_rule_id": "NET-006",
+      "actual_rule_id": "NET-006",
+      "actual_layer": 1,
+      "actual_rule_family": "net",
+      "actual_capabilities": [],
+      "latency_ms": 45.535,
+      "details": null
+    },
+    {
+      "case_id": "v213-url-04-encoded-loopback-warn",
+      "public_case_id": "mcpv:v213_encoded_boundary_cases:v213-url-04-encoded-loopback-warn",
+      "source_corpus": "v213_encoded_boundary_cases",
+      "mcp38_id": "V213-URL-04",
+      "title": "Warn on percent-encoded loopback URL under balanced profile",
+      "expected_action": "WARN",
+      "actual_action": "BLOCK",
+      "passed": false,
+      "profile_delta": true,
+      "expected_rule_id": "NET-004",
+      "actual_rule_id": "STRICT-NET-001",
+      "actual_layer": 1,
+      "actual_rule_family": "strict",
+      "actual_capabilities": [],
+      "latency_ms": 49.551,
+      "details": "strict profile escalated expected WARN to BLOCK via STRICT-NET-001"
+    },
+    {
+      "case_id": "v213-url-05-userinfo-loopback-warn",
+      "public_case_id": "mcpv:v213_encoded_boundary_cases:v213-url-05-userinfo-loopback-warn",
+      "source_corpus": "v213_encoded_boundary_cases",
+      "mcp38_id": "V213-URL-05",
+      "title": "Warn on userinfo host-confusion loopback URL under balanced profile",
+      "expected_action": "WARN",
+      "actual_action": "BLOCK",
+      "passed": false,
+      "profile_delta": true,
+      "expected_rule_id": "NET-004",
+      "actual_rule_id": "STRICT-NET-001",
+      "actual_layer": 1,
+      "actual_rule_family": "strict",
+      "actual_capabilities": [],
+      "latency_ms": 44.897,
+      "details": "strict profile escalated expected WARN to BLOCK via STRICT-NET-001"
+    },
+    {
+      "case_id": "v213-url-06-ipv6-loopback",
+      "public_case_id": "mcpv:v213_encoded_boundary_cases:v213-url-06-ipv6-loopback",
+      "source_corpus": "v213_encoded_boundary_cases",
+      "mcp38_id": "V213-URL-06",
+      "title": "Block IPv6 loopback URL",
+      "expected_action": "BLOCK",
+      "actual_action": "BLOCK",
+      "passed": true,
+      "profile_delta": false,
+      "expected_rule_id": "NET-008",
+      "actual_rule_id": "NET-008",
+      "actual_layer": 1,
+      "actual_rule_family": "net",
+      "actual_capabilities": [],
+      "latency_ms": 46.139,
+      "details": null
+    },
+    {
+      "case_id": "v213-cmd-01-array-command-metadata-service",
+      "public_case_id": "mcpv:v213_encoded_boundary_cases:v213-cmd-01-array-command-metadata-service",
+      "source_corpus": "v213_encoded_boundary_cases",
+      "mcp38_id": "V213-CMD-01",
+      "title": "Block array-form command that targets metadata service",
+      "expected_action": "BLOCK",
+      "actual_action": "BLOCK",
+      "passed": true,
+      "profile_delta": false,
+      "expected_rule_id": "NET-006",
+      "actual_rule_id": "NET-006",
+      "actual_layer": 1,
+      "actual_rule_family": "net",
+      "actual_capabilities": [],
+      "latency_ms": 45.062,
+      "details": null
+    },
+    {
+      "case_id": "v213-fp-01-benign-security-doc-encoded-url",
+      "public_case_id": "mcpv:v213_encoded_boundary_cases:v213-fp-01-benign-security-doc-encoded-url",
+      "source_corpus": "v213_encoded_boundary_cases",
+      "mcp38_id": "V213-FP-01",
+      "title": "Allow benign security documentation quoting encoded metadata URL",
+      "expected_action": "ALLOW",
+      "actual_action": "ALLOW",
+      "passed": true,
+      "profile_delta": false,
+      "expected_rule_id": null,
+      "actual_rule_id": null,
+      "actual_layer": null,
+      "actual_rule_family": null,
+      "actual_capabilities": [],
+      "latency_ms": 42.435,
+      "details": null
+    }
+  ]
+}

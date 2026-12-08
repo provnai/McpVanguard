@@ -14,6 +14,7 @@ import json
 import os
 from enum import Enum
 from typing import Any
+from core.normalization import PATH_LIKE_KEYS, normalize_identifier
 
 
 class ToolCapability(str, Enum):
@@ -48,7 +49,7 @@ _CREDENTIAL_HINTS = (
     ".aws",
     ".kube",
 )
-_PATH_KEYS = {"path", "file", "filepath", "filename", "directory", "dir", "target", "source", "cwd"}
+_PATH_KEYS = PATH_LIKE_KEYS
 _URL_KEYS = {"url", "uri", "endpoint", "host", "hostname", "webhook", "address"}
 _COMMAND_KEYS = {"command", "cmd", "shell", "script", "code", "argv", "args", "executable"}
 _QUERY_KEYS = {"query", "sql", "statement", "database", "collection"}
@@ -82,14 +83,14 @@ def _override_map() -> dict[str, set[ToolCapability]]:
             except ValueError:
                 continue
         if caps:
-            overrides[tool.lower()] = caps
+            overrides[normalize_identifier(tool)] = caps
     return overrides
 
 
 def _walk_keys_and_values(value: Any):
     if isinstance(value, dict):
         for key, nested in value.items():
-            yield str(key).lower(), nested
+            yield normalize_identifier(key), nested
             yield from _walk_keys_and_values(nested)
     elif isinstance(value, list):
         for item in value:
@@ -125,14 +126,14 @@ def infer_tool_capabilities(message: dict[str, Any]) -> set[ToolCapability]:
     """Infer coarse tool capabilities from tool name, descriptions, and arguments."""
     params = message.get("params") if isinstance(message, dict) else {}
     params = params if isinstance(params, dict) else {}
-    tool_name = str(params.get("name") or message.get("name") or "").strip()
+    tool_name = normalize_identifier(params.get("name") or message.get("name") or "")
     arguments = params.get("arguments")
     arguments = arguments if isinstance(arguments, dict) else {}
     description = str(params.get("description") or message.get("description") or "")
 
     overrides = _override_map()
-    if tool_name.lower() in overrides:
-        return overrides[tool_name.lower()]
+    if tool_name in overrides:
+        return overrides[tool_name]
 
     text = f"{tool_name} {description}".lower()
     caps: set[ToolCapability] = set()
@@ -188,11 +189,11 @@ def capabilities_from_manifest(manifest: dict[str, Any], tool_name: str) -> set[
     if not isinstance(tools, list):
         return {ToolCapability.UNKNOWN}
 
-    target = tool_name.strip().lower()
+    target = normalize_identifier(tool_name)
     for tool in tools:
         if not isinstance(tool, dict):
             continue
-        if str(tool.get("name") or "").strip().lower() != target:
+        if normalize_identifier(tool.get("name")) != target:
             continue
         labels = tool.get("tool_capabilities")
         if not isinstance(labels, list):

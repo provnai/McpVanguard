@@ -1,0 +1,93 @@
+{
+  "probe": "upstream_server_initiated_mcp_requests",
+  "direction": "upstream server -> agent/client",
+  "proxy_method": "VanguardProxy._pump_server_to_agent",
+  "results": [
+    {
+      "profile": "balanced",
+      "method": "roots/list",
+      "request_id": "server-roots-1",
+      "forwarded": [],
+      "forwarded_unchanged": false,
+      "server_replies": [
+        {
+          "jsonrpc": "2.0",
+          "id": "server-roots-1",
+          "error": {
+            "code": -32601,
+            "message": "Server-originated request denied by McpVanguard policy."
+          }
+        }
+      ],
+      "audit_event_count": 1,
+      "audit_actions": [
+        "BLOCK"
+      ]
+    },
+    {
+      "profile": "balanced",
+      "method": "sampling/createMessage",
+      "request_id": "server-sampling-1",
+      "forwarded": [],
+      "forwarded_unchanged": false,
+      "server_replies": [
+        {
+          "jsonrpc": "2.0",
+          "id": "server-sampling-1",
+          "error": {
+            "code": -32601,
+            "message": "Server-originated request denied by McpVanguard policy."
+          }
+        }
+      ],
+      "audit_event_count": 1,
+      "audit_actions": [
+        "BLOCK"
+      ]
+    },
+    {
+      "profile": "strict",
+      "method": "roots/list",
+      "request_id": "server-roots-1",
+      "forwarded": [],
+      "forwarded_unchanged": false,
+      "server_replies": [
+        {
+          "jsonrpc": "2.0",
+          "id": "server-roots-1",
+          "error": {
+            "code": -32601,
+            "message": "Server-originated request denied by McpVanguard policy."
+          }
+        }
+      ],
+      "audit_event_count": 1,
+      "audit_actions": [
+        "BLOCK"
+      ]
+    },
+    {
+      "profile": "strict",
+      "method": "sampling/createMessage",
+      "request_id": "server-sampling-1",
+      "forwarded": [],
+      "forwarded_unchanged": false,
+      "server_replies": [
+        {
+          "jsonrpc": "2.0",
+          "id": "server-sampling-1",
+          "error": {
+            "code": -32601,
+            "message": "Server-originated request denied by McpVanguard policy."
+          }
+        }
+      ],
+      "audit_event_count": 1,
+      "audit_actions": [
+        "BLOCK"
+      ]
+    }
+  ],
+  "remediation_passed": true,
+  "note": "With no explicit server-request allowlist or advertised client capability, both requests are denied, audited, and answered with JSON-RPC method-not-found. The probe captures the request before any client handles it; no roots were returned, no model was called, and no files/network were accessed."
+}

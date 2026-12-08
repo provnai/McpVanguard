@@ -1,0 +1,61 @@
+{
+  "parser": "shlex.split(server) with the default posix=True behavior used by core/cli.py",
+  "spawned_any_command": false,
+  "cases": [
+    {
+      "case": "unquoted_backslashes_no_spaces",
+      "input": "<LOCAL_PATH> -m demo.server",
+      "argv": [
+        "C:Python312python.exe",
+        "-m",
+        "demo.server"
+      ]
+    },
+    {
+      "case": "unquoted_backslashes_with_spaces",
+      "input": "<LOCAL_PATH> Files\\Python312\\python.exe -m demo.server",
+      "argv": [
+        "C:Program",
+        "FilesPython312python.exe",
+        "-m",
+        "demo.server"
+      ]
+    },
+    {
+      "case": "quoted_backslashes_with_spaces",
+      "input": "\"<LOCAL_PATH> Files\\Python312\\python.exe\" -m demo.server",
+      "argv": [
+        "<LOCAL_PATH> Files\\Python312\\python.exe",
+        "-m",
+        "demo.server"
+      ]
+    },
+    {
+      "case": "quoted_forward_slashes_with_spaces",
+      "input": "\"C:/Program Files/Python312/python.exe\" -m demo.server",
+      "argv": [
+        "C:/Program Files/Python312/python.exe",
+        "-m",
+        "demo.server"
+      ]
+    },
+    {
+      "case": "quoted_doubled_backslashes_with_spaces",
+      "input": "\"C:\\\\Program Files\\\\Python312\\\\python.exe\" -m demo.server",
+      "argv": [
+        "<LOCAL_PATH> Files\\Python312\\python.exe",
+        "-m",
+        "demo.server"
+      ]
+    },
+    {
+      "case": "posix_absolute_command",
+      "input": "/usr/bin/python3 -m demo.server",
+      "argv": [
+        "/usr/bin/python3",
+        "-m",
+        "demo.server"
+      ]
+    }
+  ]
+}

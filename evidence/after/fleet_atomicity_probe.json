@@ -1,0 +1,24 @@
+{
+  "only_mock_http": true,
+  "current_source": {
+    "fleet_manifest_constant_exists_in_signing": true,
+    "mock_http_get_calls": [
+      "http://local-mock/manifest.json",
+      "http://local-mock/manifest.sig.json"
+    ],
+    "sync_once_returned_updated": false
+  },
+  "hypothetical_after_constant_fix": {
+    "note": "Only the missing constant was monkeypatched in memory; product source was not changed.",
+    "sync_once_returned_updated": false,
+    "remote_signature_verified": false,
+    "http_get_calls": [
+      "http://local-mock/manifest.json",
+      "http://local-mock/manifest.sig.json"
+    ],
+    "commands_file_changed_before_second_hash_failure": false,
+    "filesystem_file_changed": false,
+    "manifest_unchanged": true,
+    "signature_unchanged": true
+  }
+}

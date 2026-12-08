@@ -1,0 +1,13 @@
+{
+  "probe": "legacy_sse_cross_principal_message_binding",
+  "transport": "actual MCP SDK SseServerTransport.handle_post_message",
+  "route": "actual McpVanguard core.sse_server.handle_messages",
+  "auth_result": "mocked success for distinct authenticated tenant-b (scope:net)",
+  "session_owner_recorded": false,
+  "asgi_user_present_on_post": false,
+  "post_status": 202,
+  "forwarded_request_id": "cross-principal-1",
+  "forwarded_tool": "write_file",
+  "forwarded_by_session_transport": true,
+  "note": "The initial legacy SSE handler supplies its authenticated principal to the session proxy, but the /messages handler ignores its newly authenticated principal and this app does not populate ASGI scope['user']; the SDK therefore has no credential owner to compare. No upstream process was started and the synthetic tool call was not executed."
+}

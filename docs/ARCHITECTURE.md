@@ -114,6 +114,8 @@ Before inspecting payload strings, Vanguard intercepts configured path-based too
 
 Safe zones are an application-layer perimeter. They are designed to stop common path traversal, symlink, and sensitive-path mistakes before upstream execution, but they should be deployed alongside normal OS, container, and cloud isolation controls. See [SAFE_ZONES.md](SAFE_ZONES.md) for tuning guidance.
 
+`safe_zones.yaml` is operator-owned configuration and is intentionally editable; it is not covered by the vendor rule-bundle signature. McpVanguard logs this boundary when loading it. The detached manifest verifies the five vendor signature-rule files. The shipped strict overlay is outside that manifest and is checked against a pinned hash until a signed release covers it. These checks detect vendor-bundle drift; they do not protect local configuration from an administrator or a process with write access to the rules directory.
+
 **2. Static Signature Rules (`rules/*.yaml`)**
 If a request is within bounds, or has no specific Safe Zone defined, it falls back to the static rule layer. Contains **50+ signatures** across 5 categories.
 
@@ -145,14 +147,14 @@ Detects cases where attacker-controlled text attempts to attach benign authority
 
 ### `core/semantic.py` — Layer 2: Semantic Scoring Advisor
 
-Runs a **locally quantized LLM** to score the "intent" of a tool call.
+Optionally scores the intent of a tool call through the operator-configured semantic backend. Local Ollama is available when call data must stay in the local environment.
 
 **Model options (in order of recommendation):**
-1. `phi4-mini` (Microsoft, 3.8B, ~2GB GGUF) — best accuracy
+1. `phi4-mini` (Microsoft, 3.8B, ~2GB GGUF) — recommended local default
 2. `llama3.2:1b` (Meta, 1B, ~0.8GB GGUF) — fastest, lowest RAM
 3. `llama3.2:3b` (Meta, 3B, ~2GB GGUF) — good balance
 
-**Integration:** Via **Ollama** REST API (runs as a local sidecar process).
+**Integration:** Via a configured OpenAI-compatible provider. The default fallback is **Ollama** on the local machine; when cloud provider credentials are configured, provider selection prefers custom, OpenAI, then MiniMax before Ollama. A remote provider receives the normalized MCP tool-call JSON and camouflage annotations, including argument values that may contain paths or user data. Configure a local/private endpoint when those values must stay within your environment. Semantic scoring is disabled unless enabled by profile or operator configuration.
 
 ```
 Ollama Server (localhost:11434)
@@ -199,10 +201,16 @@ To detect precise data exfiltration, Vanguard calculates the Shannon Entropy of 
 |---|---|---|
 | Data Scraping | >50 `read_file` calls in 10s | BLOCK session |
 | Privilege Escalation | `write_file` after 5+ `read_file` to sensitive paths | ALERT |
-| Flood Exfiltration | Large outbound payload (>10KB in one call) | BLOCK |
+| Response budget | More than 10KB cumulative response data for a session/server pair (`VANGUARD_BEH_PAYLOAD_LIMIT`) | BLOCK |
 | Enumeration | >20 `list_dir` calls in 5s | WARN |
 
 **State storage:** In-memory `defaultdict(deque)` for single-node. Backed by **Redis** for persistent cluster-wide behavioral session history and analysis. Per-session budgets for tool-call rate, risky decisions, and blocked attempts are tracked per `(session_id, server_id)` as opt-in process-local circuit breakers. Atomic Redis/Lua budget counters remain a deferred hardening item for high-concurrency multi-replica deployments.
+
+BEH-004 is a cumulative session/server response budget, not a per-response maximum. A client that needs continued output after reaching the budget must start a new session or explicitly reset the behavioral session state. Upstream-originated MCP requests are denied by default; see [Server-originated MCP requests](SERVER_REQUEST_POLICY.md) for the explicit method allowlist and its limits.
+
+Tool responses are checked for size and entropy patterns, but their text is not scanned for indirect prompt injection before it reaches the MCP client. Treat tool-returned text as untrusted input and apply prompt-injection handling in the client or agent. These response checks do not prove that returned content is safe to follow.
+
+When the entropy budget is empty, the current response governor applies a coarse per-frame delay: no delay for frames up to 1 KiB, then roughly one second per additional KiB. It is not a streaming byte-rate limiter or network-egress control.
 
 ---
 
@@ -264,11 +272,11 @@ By default, the JSONL stream is unsigned and unchained. Operators can enable loc
 
 ---
 
-### `core/vex_client.py` — VEX Protocol Flight Recorder
+### `core/vex_client.py` — VEX service handoff
  
- Vanguard optionally integrates with the **VEX Protocol**, serving as an immutable flight recorder for blocked actions.
+Vanguard can optionally send sanitized blocked-call metadata to a separately operated VEX service.
  
- **Data Flow: Interception & Anchoring**
+ **Data Flow: Interception & Remote Receipt**
  
  ```
  AI Agent attempts malicious action
@@ -280,15 +288,15 @@ By default, the JSONL stream is unsigned and unchained. Operators can enable loc
           └─► Fires Async Payload to VEX Server
                     │
                     ▼
-          VEX API & CHORA Gate
-          (Hashes payload, anchors to Bitcoin network)
+          External VEX / CHORA service
+          (service behavior is outside this repository)
                     │
                     ▼
           Returns SSE Receipt (EvidenceCapsule)
           to Vanguard Audit Log
  ```
  
- This means any auditor can independently verify all intercepted actions without relying on local log trust.
+The open-source client sends the session, tool, decision layer, action, and rule identifier in a sanitized prompt, then reads an `evidence_capsule` or receipt field from the remote service. This client does not hash or anchor records and does not independently verify the returned capsule. Bitcoin anchoring and cryptographic verification depend on the separately operated VEX/CHORA service and its verifier; they are not properties of this repository's client.
 
 ---
 

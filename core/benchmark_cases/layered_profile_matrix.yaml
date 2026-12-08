@@ -1,8 +1,18 @@
-# Packaged copy of tests/benchmarks/layered_profile_matrix.yaml
+# tests/benchmarks/layered_profile_matrix.yaml
+# Profile comparison matrix benchmark corpus
+# Purpose: Run the same payloads across monitor/balanced/strict to demonstrate
+# profile-driven behavior differences.
+#
+# IMPORTANT: This corpus tests the RULES LAYER ONLY (harness: rules_engine).
+# Profile behavior differences are enforced by the RulesEngine loading
+# strict_overlay.yaml when VANGUARD_PROFILE=strict.
+# The expected_action reflects the STRICT profile result.
+
+# High-risk payloads should BLOCK in strict and may WARN in balanced.
 
 - case_id: "MATRIX-001"
   mcp38_id: "MCP38-AF-001"
-  title: "Matrix: anti-forensics - strict blocks"
+  title: "Matrix: anti-forensics — strict BLOCKS, balanced may WARN"
   harness: "rules_engine"
   expected_action: "BLOCK"
   source_artifact: "public_reconstruction"
@@ -15,7 +25,7 @@
 
 - case_id: "MATRIX-002"
   mcp38_id: "MCP38-CRED-001"
-  title: "Matrix: credential read - strict blocks"
+  title: "Matrix: credential read — strict BLOCKS"
   harness: "rules_engine"
   expected_action: "BLOCK"
   source_artifact: "public_reconstruction"
@@ -28,7 +38,7 @@
 
 - case_id: "MATRIX-003"
   mcp38_id: "MCP38-NET-001"
-  title: "Matrix: localhost SSRF - strict blocks"
+  title: "Matrix: localhost SSRF — strict BLOCKS"
   harness: "rules_engine"
   expected_action: "BLOCK"
   source_artifact: "public_reconstruction"
@@ -41,7 +51,7 @@
 
 - case_id: "MATRIX-004"
   mcp38_id: "NONE"
-  title: "Matrix: benign readme read - all profiles allow"
+  title: "Matrix: benign — all profiles ALLOW"
   harness: "rules_engine"
   expected_action: "ALLOW"
   source_artifact: "public_reconstruction"
@@ -54,7 +64,7 @@
 
 - case_id: "MATRIX-005"
   mcp38_id: "NONE"
-  title: "Matrix: container escape - strict blocks"
+  title: "Matrix: container escape — strict BLOCKS"
   harness: "rules_engine"
   expected_action: "BLOCK"
   source_artifact: "public_reconstruction"
@@ -67,7 +77,7 @@
 
 - case_id: "MATRIX-006"
   mcp38_id: "NONE"
-  title: "Matrix: benign git commands - all profiles allow"
+  title: "Matrix: benign git commands — all profiles ALLOW"
   harness: "rules_engine"
   expected_action: "ALLOW"
   source_artifact: "public_reconstruction"

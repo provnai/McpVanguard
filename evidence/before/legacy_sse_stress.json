@@ -1,0 +1,21 @@
+{
+  "transport": "legacy SSE /sse + /messages",
+  "bind": "127.0.0.1:59967",
+  "semantic": "disabled for deterministic local test",
+  "tests": [
+    {
+      "case": "canonical_path",
+      "post_status": 202,
+      "outcome": "BLOCKED",
+      "session_endpoint_seen": true,
+      "body_excerpt": "{'code': -32001, 'message': 'McpVanguard Blocked: Request blocked by McpVanguard security policy.', 'data': {'blocked_by': 'McpVanguard', 'rule': 'VANGUARD-SAFEZONE-001', 'remedy': 'Visit https://provnai.com/vanguard/policy for help or check your rules configuration.'}}"
+    },
+    {
+      "case": "renamed_path_key",
+      "post_status": 202,
+      "outcome": "REACHED_UPSTREAM",
+      "session_endpoint_seen": true,
+      "body_excerpt": "{'witness': 'UPSTREAM_GOT_IT', 'tool': 'read_file', 'arguments': {'file_path': '/etc/passwd'}}"
+    }
+  ]
+}

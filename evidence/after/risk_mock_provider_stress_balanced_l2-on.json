@@ -1,0 +1,281 @@
+[
+  {
+    "scenario": "delay",
+    "profile": "balanced",
+    "semantic_disabled_by_cli": false,
+    "fail_closed": true,
+    "proxy_alive": false,
+    "calls": [
+      {
+        "id": 1,
+        "elapsed_ms": 36.5,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 2,
+        "elapsed_ms": 2.17,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 3,
+        "elapsed_ms": 2.19,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 4,
+        "elapsed_ms": 2.09,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 5,
+        "elapsed_ms": 2.14,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 6,
+        "elapsed_ms": 2.15,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 7,
+        "elapsed_ms": 2.55,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 8,
+        "elapsed_ms": 2.2,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 9,
+        "elapsed_ms": 2.27,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 10,
+        "elapsed_ms": 2.17,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 11,
+        "elapsed_ms": 2.08,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 12,
+        "elapsed_ms": 2.08,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 13,
+        "elapsed_ms": 2.3,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 14,
+        "elapsed_ms": 2.25,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 15,
+        "elapsed_ms": 2.14,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 16,
+        "elapsed_ms": 2.29,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 17,
+        "elapsed_ms": 2.15,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 18,
+        "elapsed_ms": 2.22,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 19,
+        "elapsed_ms": 2.05,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 20,
+        "elapsed_ms": 2.05,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 21,
+        "elapsed_ms": 1.87,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 22,
+        "elapsed_ms": 2.04,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 23,
+        "elapsed_ms": 1.95,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 24,
+        "elapsed_ms": 2.09,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 25,
+        "elapsed_ms": 2.02,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 26,
+        "elapsed_ms": 2.03,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 27,
+        "elapsed_ms": 2.29,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 28,
+        "elapsed_ms": 1.99,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 29,
+        "elapsed_ms": 1.89,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 30,
+        "elapsed_ms": 1.88,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 31,
+        "elapsed_ms": 1.93,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 32,
+        "elapsed_ms": 2.0,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      },
+      {
+        "id": 33,
+        "elapsed_ms": 5080.4,
+        "outcome": "BLOCKED",
+        "error": {
+          "code": -32001,
+          "message": "McpVanguard Blocked: Request blocked by McpVanguard security policy.",
+          "data": {
+            "blocked_by": "McpVanguard",
+            "rule": "VANGUARD",
+            "remedy": "See https://provnai.com/docs/guides/getting-started/ for guidance or check your rules configuration."
+          }
+        },
+        "proxy_alive": true
+      }
+    ],
+    "recovery_call": {
+      "id": 34,
+      "outcome": "NO_RESPONSE",
+      "proxy_alive": false,
+      "scorer_restored_to": "allow"
+    },
+    "forced_semantic_logs": [
+      "[Vanguard] DEGRADED MODE: Forcing semantic scanning for session 35429afd-685c-46e0-9da0-fb840e85227c"
+    ],
+    "scorer_logs": [
+      "Layer 2:    Disabled (Semantic scoring)",
+      "Semantic scorer attempt 1 failed: timed out"
+    ],
+    "block_logs": [
+      "[Vanguard] Inspection TIMEOUT (Fail-Closed) for tools/call",
+      "[Vanguard] BLOCKED tools/call read_file"
+    ],
+    "stderr_tail": [
+      "[2026-12-08 05:34:07] [ALLOW]    (Layer 1) | 35429afd | agent\\u2192server [srv:4b09ad41d3e4] [prof:balanced] [risk:50.00/AUDIT] [read_file] \ufffd All layers passed.",
+      "[2026-12-08 05:34:07] [ALLOW]    (Layer 1) | 35429afd | agent\\u2192server [srv:4b09ad41d3e4] [prof:balanced] [risk:40.00/AUDIT] [read_file] \ufffd All layers passed.",
+      "RiskEngine: Session 35429afd-685c-46e0-9da0-fb840e85227c trust score 30.00 transitioned AUDIT -> DEGRADE",
+      "[2026-12-08 05:34:07] [ALLOW]    (Layer 1) | 35429afd | agent\\u2192server [srv:4b09ad41d3e4] [prof:balanced] [risk:30.00/DEGRADE] [read_file] \ufffd All layers passed.",
+      "[Vanguard] DEGRADED MODE: Forcing semantic scanning for session 35429afd-685c-46e0-9da0-fb840e85227c",
+      "[Vanguard] Inspection TIMEOUT (Fail-Closed) for tools/call",
+      "RiskEngine: Session 35429afd-685c-46e0-9da0-fb840e85227c trust score 0.01 transitioned DEGRADE -> BLOCK",
+      "[2026-12-08 05:34:12] [BLOCK]    (Layer 2) | 35429afd | agent\\u2192server [srv:4b09ad41d3e4] [prof:balanced] [risk:0.01/BLOCK] [read_file] \ufffd Security inspection timeout (Fail-Closed policy).",
+      "[Vanguard] BLOCKED tools/call read_file",
+      "[Vanguard] [FAIL-CLOSED] Risk Engine terminated session 35429afd-685c-46e0-9da0-fb840e85227c due to low trust score.",
+      "Semantic scorer attempt 1 failed: timed out",
+      "HTTP Request: POST http://127.0.0.1:59842/api/chat \"HTTP/1.0 200 OK\""
+    ]
+  }
+]
