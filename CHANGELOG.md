@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Harden MCP request normalization, authentication boundaries, semantic timeout handling, malformed-request handling, and signed rule-bundle verification.
+- Add explicit policy and audit handling for server-initiated MCP requests, and strengthen fleet update validation and file-path handling.
+- Record the reviewed findings, regression evidence, and residual limitations in `docs/security-handoff-review.md`; this is not production-readiness certification.
+
 ### Filesystem Evaluation Kit (Source Only)
 
 - Add a separately labeled Windows evaluation kit comparing broad native roots,
