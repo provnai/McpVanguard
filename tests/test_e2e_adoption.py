@@ -43,6 +43,8 @@ def test_shadow_mode_and_dashboard_integration(clean_env):
     env["VANGUARD_LOG_FILE"] = str(log_file)
     env["VANGUARD_RULES_DIR"] = str(rules_dir)
     env["VANGUARD_AUDIT_FORMAT"] = "json"
+    # The test creates a hand-written local rules file; explicitly opt into unsigned local rules.
+    env["VANGUARD_ALLOW_UNSIGNED_RULE_FILES"] = "true"
     
     # Use a pure-python echo server as the backend
     echo_server = f'"{sys.executable}" -u -c "import sys; [sys.stdout.buffer.write(line) or sys.stdout.buffer.flush() for line in sys.stdin.buffer]"'
