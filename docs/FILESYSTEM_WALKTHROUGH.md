@@ -1,46 +1,60 @@
 # McpVanguard Filesystem Evaluation Kit
 
-**Source-only integration candidate, separate from the runtime/PyPI release.**
-These scripts are not in the public `v2.2.2` tag or wheel. Use one reviewed source
-revision containing all ten kit files; do not combine revisions or expect the
-2.2.2 wheel to include this kit. No runtime version bump is part of this change.
+**Source-only integration kit, released separately from runtime/PyPI.** The complete ten-file
+kit is available from the [v1.1.0 GitHub
+release](https://github.com/provnai/McpVanguard/releases/tag/filesystem-evaluation-kit-v1.1.0).
+It is not included in the PyPI wheel or source distribution. The runtime package remains at
+2.2.3; this kit release does not change it.
 
-**Evidence boundary:** this Windows-only synthetic scenario observes MCP stdio
-outside the official server handler. It does not instrument the handler, prove
-arbitrary downstream non-effects, or close Windows junction/TOCTOU races. The
-unchanged upstream server's documented Windows limitation still applies. Validation
-is maintainer-run; independent cold-run and practitioner acceptance remain pending.
+**Validation status:** The maintainer wrapper completed with exit code 0 under Windows
+PowerShell 5.1.26100.9818 (Desktop) and PowerShell 7.6.9 (Core), using CPython 3.12.14, Node
+24.22.1 and npm 10.9.4. The focused kit regression suite reported 66 passed. An independent cold
+run and practitioner acceptance remain pending.
 
-This is separate from the public `mcp-vanguard==2.2.2` synthetic verifier,
-`python -m core.demo_verify`, which uses an in-memory upstream. That demo does
-not exercise this real-upstream filesystem walkthrough or replace its process-
-path evidence. See the [PyPI 2.2.2 package description](https://pypi.org/project/mcp-vanguard/2.2.2/).
+**Evidence boundary:** This Windows-only synthetic scenario observes MCP stdio outside the
+official server handler. It does not instrument the handler, prove arbitrary downstream
+non-effects, or close Windows junction/TOCTOU races.
 
-The supported walkthrough target is Windows, CPython 3.12.14, Node 24.22.1,
-npm 10.9.4, McpVanguard 2.2.2, and the official
-`@modelcontextprotocol/server-filesystem@2.1.0`. The fixture rejects other OS,
-Python, Node, McpVanguard, and filesystem-server versions rather than silently
-presenting them as tested. At the time of this review (2026-10-30), 2.1.0 is the
-filesystem package version in the upstream v2.2.0 release. The previous pinned
-date version, 2026.8.31, is listed as affected by upstream path-handling
-advisories. A successful report fingerprints the installed package files, runner
-script, upstream entry point, profile, and ruleset. The package-file digest is
-not a signature or the original wheel-archive hash. The scenario requires no LLM,
-account, API key, customer data, or hosted service. Fixture gateway/upstream
-processes receive a minimal environment rather than the caller's credential-bearing
-environment. [Upstream release](https://github.com/modelcontextprotocol/servers/releases/tag/v2.2.0), [filesystem advisory](https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-53mr-w429-c597)
+The public `mcp-vanguard==2.2.3` synthetic verifier (`python -m core.demo_verify`) is separate;
+it uses an in-memory upstream. It does not exercise this real-upstream filesystem walkthrough or
+replace its process-path evidence. See the [PyPI 2.2.3 package description](https://pypi.org/project/mcp-vanguard/2.2.3/).
 
-The runner requires CPython 3.12.14, Node 24.22.1 and npm 10.9.4; it selects an
-available `npm-cli.js` whose adjacent package metadata identifies npm 10.9.4, then
-verifies the actual CLI version inside the disposable directory. If multiple npm
-installs exist, use `-NpmCli` to supply the intended `npm-cli.js` path. The report
-includes hashes for the CLI and its package metadata. Other versions and platforms
-are unverified for this integration acceptance test.
+The supported walkthrough target is Windows, CPython 3.12.14, Node 24.22.1, npm 10.9.4,
+McpVanguard 2.2.3 and the official `@modelcontextprotocol/server-filesystem@2.4.2`. The fixture
+rejects other operating systems and product or server versions instead of presenting them as
+tested. A successful report fingerprints the installed distribution files, runner, upstream
+entry point, profile and ruleset. The installed-file digest is not a signature or the original
+wheel archive hash. The scenario needs no LLM, account, API key, customer data or hosted
+service. Fixture processes receive a minimal environment rather than the caller's
+credential-bearing environment.
 
-The scenario is an assistant reading source documents and writing generated
-reports without overwriting the source documents. The script creates dummy files
-in a temporary directory; it never asks for an existing project/data directory.
-It runs deterministic MCP calls, not an autonomous agent or prompt-injection test.
+For the guarded run, the runner copies the vendor rule files, manifest and detached signature
+verbatim from the installed McpVanguard package, then adds a synthetic operator-owned
+`safe_zones.yaml`. It does not set `VANGUARD_ALLOW_UNSIGNED_RULE_FILES`; startup therefore
+follows the package's normal signature-verification path.
+
+The previous v1.0.1 kit used filesystem server 2.1.0. The upstream [GHSA-p9cv-8g75-4xcg
+advisory](https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-p9cv-8g75-4xcg)
+identifies a `read_text_file` symlink-swap race affecting versions before 2.3.0. The upstream
+[v2.6.0 release](https://github.com/modelcontextprotocol/servers/releases/tag/v2.6.0) lists a
+Windows fix through 2.4.0, fixed in 2.4.1. As of 2026-12-08, the latest [upstream v2.7.0
+release](https://github.com/modelcontextprotocol/servers/releases/tag/v2.7.0) publishes
+filesystem server 2.4.2 and includes its security updates. This kit uses that pinned baseline;
+it does not claim the upstream server is vulnerability-free.
+
+The runner requires CPython 3.12.14, Node 24.22.1 and npm 10.9.4. It selects an `npm-cli.js`
+whose adjacent package metadata identifies npm 10.9.4, then checks the CLI's actual version
+inside the disposable directory. Node 24.22.1 bundles npm 11.19.1, so install or select npm
+10.9.4 and pass its CLI path with `-NpmCli`. The report includes hashes for the CLI and its
+package metadata. Other versions and platforms are unverified for this integration acceptance
+test.
+
+The scenario is an assistant reading source documents and writing generated reports without
+overwriting the source documents. It creates dummy files in a temporary directory, never asks
+for an existing project or data directory, and runs deterministic MCP calls rather than an
+autonomous agent or prompt-injection test.
+
+
 
 ## What the comparison verifies
 
@@ -74,10 +88,10 @@ The ten-file kit inventory is the three Python scripts
 reported per-file SHA-256 against its local file, including the separate probe.
 Hashes are emitted in the report rather than embedded here to avoid a self-hash.
 
-Use a checkout containing the complete evaluation kit; these files are not modules
-shipped in the 2.2.2 wheel. The launcher requires PowerShell 5.1 or later.
-The validation targets are Windows PowerShell 5.1.26100.9711 (Desktop) and
-PowerShell 7.6.5 (Core); other builds are not separately validated.
+Use the complete v1.1.0 release archive or source checkout; the ten-file kit is not
+included in the 2.2.3 PyPI wheel or source distribution. The launcher requires PowerShell 5.1 or later.
+The validated shells are Windows PowerShell 5.1.26100.9818 (Desktop) and
+PowerShell 7.6.9 (Core). Other builds are not separately validated.
 The full report records the executing PowerShell version and edition.
 In either shell, set these paths to the actual CPython
 3.12.14 and Node 24.22.1 executables on the machine, then run:
@@ -85,7 +99,8 @@ In either shell, set these paths to the actual CPython
 ```powershell
 $pythonExe = 'C:\Path\To\Python312\python.exe'
 $nodeExe = 'C:\Path\To\Node24\node.exe'
-& .\scripts\run_filesystem_walkthrough.ps1 -PythonExe $pythonExe -NodeExe $nodeExe
+$npmCli = 'C:\Path\To\npm10\node_modules\npm\bin\npm-cli.js'
+& .\scripts\run_filesystem_walkthrough.ps1 -PythonExe $pythonExe -NodeExe $nodeExe -NpmCli $npmCli
 ```
 
 The PowerShell wrapper above is the canonical clean-kit run. It prepares
@@ -95,8 +110,8 @@ full JSON report, then removes the temporary evaluation environment. The
 Python runner's optional `--summary` display is explained below; the wrapper
 does not expose it.
 
-For revision-bound evidence, record `git rev-parse HEAD` and run from a clean
-checkout of that reviewed commit. The report must identify that same HEAD and
+For revision-bound evidence, check out the `filesystem-evaluation-kit-v1.1.0` tag,
+record `git rev-parse HEAD`, and run from a clean checkout. The report must identify that same HEAD and
 mark all ten kit files as tracked, with hashes matching that checkout.
 For a ZIP-only run, extract outside any Git working tree. Git searches
 parent directories, so a ZIP extracted inside another checkout may report that
@@ -126,8 +141,8 @@ It also records the Python implementation/build and pip version bootstrapped by
 the selected Python distribution. pip is an installer prerequisite, not a locked
 project dependency; the actual installed Python packages are still required to
 match the hash-locked requirements file. The included locks pin
-`mcp-vanguard==2.2.2` and
-`@modelcontextprotocol/server-filesystem==2.1.0`, plus their transitive
+`mcp-vanguard==2.2.3` and
+`@modelcontextprotocol/server-filesystem==2.4.2`, plus their transitive
 dependencies. Refresh those locks only after reviewing the new package versions
 and their security advisories.
 

@@ -7,10 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Evaluation
+### Filesystem Evaluation Kit (Source Only)
 
-- Refresh and rerun the separate Windows evaluation kit against published
-  McpVanguard 2.2.3; report maintainer and independent runs separately.
+- Refresh the separate Windows kit as `filesystem-evaluation-kit-v1.1.0`, targeting published
+  McpVanguard 2.2.3 and official filesystem server 2.4.2.
+- Replace the previous 2.1.0 upstream pin after reviewing its public symlink-race advisory.
+- Focused kit regressions: 66 passed.
+- The disposable walkthrough completed with exit code 0 under Windows PowerShell 5.1.26100.9818
+  and PowerShell 7.6.9.
+- Independent practitioner validation remains pending; the kit guide distinguishes it from
+  maintainer-run checks.
 
 ## [2.2.3] - 2026-12-08 (Security and Policy Hardening)
 

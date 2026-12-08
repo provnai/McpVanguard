@@ -239,8 +239,10 @@ try {
     if (-not $report.passed -or $report.environment.python -ne '3.12.14' -or
         $report.environment.python_implementation -ne 'CPython' -or
         [string]::IsNullOrWhiteSpace([string]$report.environment.pip) -or
-        $report.environment.node -ne 'v24.22.1' -or $report.upstream.version -ne '2.1.0' -or
-        $report.mcpvanguard.version -ne '2.2.2' -or
+        $report.environment.node -ne 'v24.22.1' -or $report.upstream.version -ne '2.4.2' -or
+        $report.mcpvanguard.version -ne '2.2.3' -or
+        $report.policy_fixture.vendor_bundle -ne 'signed manifest and signature copied verbatim from the installed package' -or
+        $report.policy_fixture.unsigned_rule_override -ne $false -or
         $report.dependency_locks.python.package_count -lt 1 -or
         $report.dependency_locks.npm.locked_package_count -lt 1 -or
         @($report.runner.kit_file_sha256.PSObject.Properties).Count -ne 10 -or
@@ -312,7 +314,21 @@ finally {
             if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
                 throw "Refusing to recursively remove a reparse point: $resolvedEvaluation"
             }
-            Remove-Item -LiteralPath $resolvedEvaluation -Recurse -Force
+            $cleanupError = $null
+            for ($attempt = 1; $attempt -le 6; $attempt++) {
+                try {
+                    Remove-Item -LiteralPath $resolvedEvaluation -Recurse -Force -ErrorAction Stop
+                    $cleanupError = $null
+                    break
+                }
+                catch {
+                    $cleanupError = $_
+                    if ($attempt -lt 6) { Start-Sleep -Milliseconds 500 }
+                }
+            }
+            if ($cleanupError) {
+                throw "Could not remove the exact temporary evaluation directory after six attempts: $($cleanupError.Exception.Message)"
+            }
         }
     }
     finally {
