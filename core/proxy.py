@@ -59,7 +59,8 @@ from core.protocol_compat import (
     normalize_stateless_result_response,
 )
 
-from core.auth import TOOL_SCOPE_MAPPING
+from core.auth import required_scope_for_tool
+from core.normalization import normalize_tool_name
 
 logger = logging.getLogger(__name__)
 
@@ -223,6 +224,13 @@ class ProxyConfig:
             for value in os.getenv("VANGUARD_ALLOWED_SERVER_COMMANDS", "").split(",")
             if value.strip()
         ]
+        # Server-to-client MCP requests can cause client-side reads or model
+        # calls. They are denied unless an operator explicitly permits methods.
+        self.allowed_server_requests: list[str] = [
+            value.strip()
+            for value in os.getenv("VANGUARD_SERVER_REQUEST_ALLOWLIST", "").split(",")
+            if value.strip()
+        ]
 
         # ---- Profile-aware fields (defaults here; profile may override) ----
         # Fail-closed for L2 semantic scoring (strict: always true).
@@ -380,6 +388,8 @@ class VanguardProxy:
         self._pending_initializations: set[Any] = set()
         self._pending_methods: dict[str, str] = {}
         self._pending_trace_context: dict[str, dict[str, Any] | None] = {}
+        self._pending_server_request_methods: dict[str, str] = {}
+        self._client_capabilities: dict[str, Any] = {}
         self._active_trace_context: dict[str, Any] | None = None
         self._expected_capability_manifest: Optional[dict[str, Any]] = None
         self._observed_capability_manifest: dict[str, Any] = {"version": 1, "initialize": None, "tools": None}
@@ -1224,9 +1234,31 @@ class VanguardProxy:
             max_line_bytes = self.config.max_string_len * 4  # generous UTF-8 headroom
             if isinstance(line, (bytes, bytearray)) and len(line) > max_line_bytes:
                 logger.warning("[Vanguard] REJECTED: Incoming line exceeds max size (%d bytes), dropping.", len(line))
+                self._stats["blocked"] += 1
+                telemetry.metrics.record_status("blocked")
+                self._log_audit_event(
+                    direction="agent→server", action="BLOCK",
+                    rule_id="VANGUARD-REQUEST-SIZE-001",
+                    blocked_reason=f"Incoming JSON-RPC frame exceeded the {max_line_bytes}-byte limit.",
+                )
+                await self._write_to_agent(json.dumps({
+                    "jsonrpc": "2.0", "id": None,
+                    "error": {"code": -32600, "message": "Invalid Request: frame exceeds size limit."},
+                }))
                 continue
             elif isinstance(line, str) and len(line) > max_line_bytes:
                 logger.warning("[Vanguard] REJECTED: Incoming line exceeds max size (%d chars), dropping.", len(line))
+                self._stats["blocked"] += 1
+                telemetry.metrics.record_status("blocked")
+                self._log_audit_event(
+                    direction="agent→server", action="BLOCK",
+                    rule_id="VANGUARD-REQUEST-SIZE-001",
+                    blocked_reason=f"Incoming JSON-RPC frame exceeded the {max_line_bytes}-character limit.",
+                )
+                await self._write_to_agent(json.dumps({
+                    "jsonrpc": "2.0", "id": None,
+                    "error": {"code": -32600, "message": "Invalid Request: frame exceeds size limit."},
+                }))
                 continue
 
             if isinstance(line, bytes):
@@ -1235,6 +1267,27 @@ class VanguardProxy:
             line = line.strip()
             if not line:
                 continue
+
+            if line.casefold().startswith("content-length:"):
+                reason = (
+                    "Content-Length framing is unsupported on stdio; send newline-delimited JSON-RPC frames."
+                )
+                self._stats["blocked"] += 1
+                telemetry.metrics.record_status("blocked")
+                self._log_audit_event(
+                    direction="agent→server",
+                    action="BLOCK",
+                    rule_id="VANGUARD-STDIO-FRAMING-001",
+                    blocked_reason=reason,
+                )
+                await self._write_to_agent(json.dumps({
+                    "jsonrpc": "2.0",
+                    "id": None,
+                    "error": {"code": -32600, "message": reason},
+                }))
+                # The remaining body is not line-framed, so continuing to read
+                # would leave the session blocked on an incomplete stdio frame.
+                break
 
             # ─── Phase 7: Risk Engine Enforcement Check ───
             if self._session:
@@ -1254,7 +1307,13 @@ class VanguardProxy:
 
             try:
                 raw_message = json.loads(line)
-            except json.JSONDecodeError:
+            except (json.JSONDecodeError, RecursionError):
+                invalid_response = {
+                    "jsonrpc": "2.0",
+                    "id": None,
+                    "error": {"code": -32700, "message": "Parse error."},
+                }
+                await self._write_to_agent(json.dumps(invalid_response))
                 continue
             if not isinstance(raw_message, dict):
                 invalid_response = {
@@ -1276,13 +1335,79 @@ class VanguardProxy:
 
             method = raw_message.get("method", "")
             if not isinstance(method, str):
-                method = ""
+                await self._write_to_agent(json.dumps({
+                    "jsonrpc": "2.0", "id": raw_message.get("id"),
+                    "error": {"code": -32600, "message": "Invalid Request: method must be a string."},
+                }))
+                continue
             request_id = raw_message.get("id")
+            if method == "initialize":
+                initialize_params = raw_message.get("params")
+                capabilities = initialize_params.get("capabilities") if isinstance(initialize_params, dict) else None
+                self._client_capabilities = capabilities if isinstance(capabilities, dict) else {}
             tool_name = None
             if method == "tools/call":
                 params = raw_message.get("params")
-                if isinstance(params, dict):
-                    tool_name = params.get("name")
+                if not isinstance(params, dict) or not isinstance(params.get("name"), str) or not params.get("name"):
+                    await self._write_to_agent(json.dumps({
+                        "jsonrpc": "2.0", "id": request_id,
+                        "error": {"code": -32602, "message": "Invalid params: tools/call requires a string tool name."},
+                    }))
+                    continue
+                tool_name = params["name"]
+                arguments = params.get("arguments", {})
+                if not isinstance(arguments, dict):
+                    await self._write_to_agent(json.dumps({
+                        "jsonrpc": "2.0", "id": request_id,
+                        "error": {"code": -32602, "message": "Invalid params: tools/call arguments must be an object."},
+                    }))
+                    continue
+
+            if "method" not in raw_message and ("result" in raw_message or "error" in raw_message):
+                response_key = self._server_request_id_key(request_id)
+                server_request_method = self._pending_server_request_methods.pop(response_key, None) if response_key else None
+                has_result = "result" in raw_message
+                has_error = "error" in raw_message
+                response_payload = raw_message.get("result")
+                valid_response = has_result != has_error
+                if has_error:
+                    valid_response = valid_response and isinstance(raw_message.get("error"), dict)
+                else:
+                    valid_response = valid_response and isinstance(response_payload, dict)
+                if server_request_method == "roots/list" and has_result:
+                    roots = response_payload.get("roots") if isinstance(response_payload, dict) else None
+                    valid_response = valid_response and isinstance(roots, list) and all(
+                        isinstance(root, dict) and isinstance(root.get("uri"), str) for root in roots
+                    )
+                if server_request_method == "sampling/createMessage" and has_result:
+                    valid_response = valid_response and isinstance(response_payload, dict)
+                if server_request_method is None or not valid_response:
+                    self._stats["blocked"] += 1
+                    telemetry.metrics.record_status("blocked")
+                    self._log_audit_event(
+                        direction="agent→server",
+                        method=f"response to {server_request_method or 'unmatched server request'}",
+                        action="BLOCK",
+                        rule_id="VANGUARD-SERVER-RESPONSE-DENIED",
+                        blocked_reason="Unmatched or malformed response to an upstream-originated MCP request was dropped.",
+                    )
+                    if server_request_method is not None and request_id is not None:
+                        await self._write_to_server(json.dumps({
+                            "jsonrpc": "2.0", "id": request_id,
+                            "error": {"code": -32602, "message": "Client response to server request failed McpVanguard validation."},
+                        }))
+                    continue
+                self._stats["allowed"] += 1
+                telemetry.metrics.record_status("allowed")
+                self._log_audit_event(
+                    direction="agent→server",
+                    method=f"response to {server_request_method}",
+                    action="ALLOW",
+                    rule_id="VANGUARD-SERVER-RESPONSE-CORRELATED",
+                    blocked_reason=None,
+                )
+                await self._write_to_server(json.dumps(raw_message))
+                continue
 
             from core.protocol_compat import unsupported_method_response, unsupported_protocol_reason
             unsupported_reason = unsupported_protocol_reason(self.config.protocol_profile, method)
@@ -1305,15 +1430,7 @@ class VanguardProxy:
 
             # 0. OAuth 2.1 Scope Enforcement (RFC 6750)
             if method == "tools/call" and tool_name:
-                required_scope = None
-                
-                if tool_name in TOOL_SCOPE_MAPPING:
-                    required_scope = TOOL_SCOPE_MAPPING[tool_name]
-                else:
-                    for prefix, scope in TOOL_SCOPE_MAPPING.items():
-                        if prefix.endswith("_") and tool_name.startswith(prefix):
-                            required_scope = scope
-                            break
+                required_scope = required_scope_for_tool(tool_name)
                 
                 if required_scope and self.principal:
                     granted_scopes = self.principal.attributes.get("token_scope", [])
@@ -1578,7 +1695,13 @@ class VanguardProxy:
                 rule_id = result_rule_id
 
                 if self._session:
-                    submit_blocked_call(raw_message, session_id=self._session.session_id)
+                    submit_blocked_call(
+                        raw_message,
+                        session_id=self._session.session_id,
+                        action=result.action,
+                        layer=result.layer_triggered,
+                        rule_id=rule_id,
+                    )
 
                 # Sanitize response: only expose detail if explicitly opted-in
                 if self.config.expose_block_reason:
@@ -1608,10 +1731,80 @@ class VanguardProxy:
             if not line:
                 break
 
+            line_str = line.decode("utf-8", errors="replace") if isinstance(line, bytes) else str(line)
+            try:
+                envelope = json.loads(line_str)
+            except (json.JSONDecodeError, RecursionError):
+                self._stats["blocked"] += 1
+                self._log_audit_event(
+                    direction="server→agent", action="BLOCK",
+                    rule_id="VANGUARD-UPSTREAM-INVALID-JSON",
+                    blocked_reason="Malformed or excessively nested upstream JSON-RPC frame was dropped; the session is closing.",
+                )
+                telemetry.metrics.record_status("blocked")
+                # This frame cannot be correlated to a client request. Stop the
+                # pump so the caller sees a closed session instead of waiting
+                # indefinitely for a response the upstream failed to encode.
+                break
+            if not isinstance(envelope, dict):
+                self._stats["blocked"] += 1
+                self._log_audit_event(
+                    direction="server→agent", action="BLOCK",
+                    rule_id="VANGUARD-UPSTREAM-INVALID-ENVELOPE",
+                    blocked_reason="Upstream JSON-RPC frame was not an object and was dropped; the session is closing.",
+                )
+                telemetry.metrics.record_status("blocked")
+                break
+
+            if "method" in envelope:
+                server_method = envelope.get("method")
+                request_id = envelope.get("id")
+                response_key = self._server_request_id_key(request_id)
+                request_params = envelope.get("params", {})
+                required_client_capability = (
+                    {
+                        "roots/list": "roots",
+                        "sampling/createMessage": "sampling",
+                    }.get(server_method)
+                    if isinstance(server_method, str)
+                    else None
+                )
+                client_advertised = (
+                    required_client_capability is not None
+                    and isinstance(self._client_capabilities.get(required_client_capability), dict)
+                )
+                permitted = (
+                    isinstance(server_method, str)
+                    and server_method in self.config.allowed_server_requests
+                    and client_advertised
+                    and response_key is not None
+                    and isinstance(request_params, dict)
+                    and (server_method != "sampling/createMessage" or isinstance(envelope.get("params"), dict))
+                )
+                self._log_audit_event(
+                    direction="server→agent",
+                    method=server_method if isinstance(server_method, str) else None,
+                    action="ALLOW" if permitted else "BLOCK",
+                    rule_id="VANGUARD-SERVER-REQUEST-ALLOWLIST" if permitted else "VANGUARD-SERVER-REQUEST-DENIED",
+                    blocked_reason=None if permitted else "Server-originated MCP request was not explicitly allowlisted with a matching client capability.",
+                )
+                if not permitted:
+                    self._stats["blocked"] += 1
+                    telemetry.metrics.record_status("blocked")
+                    if response_key is not None:
+                        await self._write_to_server(json.dumps({
+                            "jsonrpc": "2.0",
+                            "id": request_id,
+                            "error": {"code": -32601, "message": "Server-originated request denied by McpVanguard policy."},
+                        }))
+                    continue
+                self._stats["allowed"] += 1
+                telemetry.metrics.record_status("allowed")
+                self._pending_server_request_methods[response_key] = server_method
+
             throttle_delay = 0.0
             if self.config.behavioral_enabled and self._session:
                 try:
-                    line_str = line.decode("utf-8", errors="replace")
                     resp_result = await behavioral.inspect_response(
                         self._session.session_id, line_str, self._server_id
                     )
@@ -1640,7 +1833,7 @@ class VanguardProxy:
                         await self._write_to_agent(json.dumps(block_response))
                         continue
                         
-                    # Requirement 3.1: Apply 1 byte/sec throttle if governor is empty
+                    # Apply a coarse delay to whole frames when the entropy bucket is empty.
                     state = behavioral.get_state(self._session.session_id, self._server_id)
                     
                     # Periodic check: can we clear the throttle? (P2 Audit Finding)
@@ -1671,39 +1864,67 @@ class VanguardProxy:
                 if response_method is None and resp_id in self._pending_initializations:
                     response_method = "initialize"
                     self._pending_initializations.remove(resp_id)
-                    self._observe_capability_section("initialize", resp_json)
-                    if self.config.metadata_inspection_enabled:
-                        metadata_result = metadata_inspection.inspect_initialize_payload(resp_json)
 
                 if response_method is None and resp_id in self._pending_tool_lists:
                     response_method = "tools/list"
                     self._pending_tool_lists.remove(resp_id)
-                    if "result" in resp_json and "tools" in resp_json["result"]:
-                        enriched_tools = self._enrich_tool_list(resp_json["result"]["tools"])
-                        if self.config.metadata_inspection_enabled and self.config.metadata_policy == "drop-tool":
-                            safe_tools, dropped_tools = metadata_inspection.filter_poisoned_tools(enriched_tools)
-                            if dropped_tools:
-                                resp_json["result"]["tools"] = safe_tools
-                                response_changed = True
-                                self._stats["warned"] += 1
-                                telemetry.metrics.record_status("warned")
-                                for dropped_tool, drop_result in dropped_tools:
-                                    rule_id = drop_result.rule_matches[0].rule_id if drop_result.rule_matches else "VANGUARD-META"
-                                    self._log_audit_event(
-                                        direction="server→agent",
-                                        method="tools/list",
-                                        tool_name=dropped_tool.get("name"),
-                                        action="WARN",
-                                        layer_triggered=drop_result.layer_triggered,
-                                        rule_id=rule_id,
-                                        blocked_reason=f"Dropped poisoned tool metadata for '{dropped_tool.get('name', 'unknown')}'.",
-                                    )
-                        else:
-                            resp_json["result"]["tools"] = enriched_tools
+                if response_method in {"initialize", "tools/list"} and "error" not in resp_json:
+                    result_payload = resp_json.get("result")
+                    valid_payload = isinstance(result_payload, dict)
+                    if response_method == "tools/list":
+                        tools_payload = result_payload.get("tools") if valid_payload else None
+                        valid_payload = (
+                            isinstance(tools_payload, list)
+                            and all(isinstance(tool, dict) and isinstance(tool.get("name"), str) for tool in tools_payload)
+                        )
+                    if not valid_payload:
+                        self._stats["blocked"] += 1
+                        telemetry.metrics.record_status("blocked")
+                        self._log_audit_event(
+                            direction="server→agent",
+                            method=response_method,
+                            action="BLOCK",
+                            rule_id="VANGUARD-UPSTREAM-INVALID-RESULT",
+                            blocked_reason=f"Upstream {response_method} response had an invalid result shape and was dropped.",
+                        )
+                        await self._write_to_agent(json.dumps(make_block_response(
+                            request_id=resp_id,
+                            reason="Upstream MCP response had an invalid result shape.",
+                            rule_id="VANGUARD-UPSTREAM-INVALID-RESULT",
+                        )))
+                        continue
+
+                if response_method == "tools/list":
+                    enriched_tools = self._enrich_tool_list(resp_json["result"]["tools"])
+                    if self.config.metadata_inspection_enabled and self.config.metadata_policy == "drop-tool":
+                        safe_tools, dropped_tools = metadata_inspection.filter_poisoned_tools(enriched_tools)
+                        if dropped_tools:
+                            resp_json["result"]["tools"] = safe_tools
                             response_changed = True
-                            if self.config.metadata_inspection_enabled:
-                                metadata_result = metadata_inspection.inspect_tool_list_payload(resp_json)
-                        self._observe_capability_section("tools", resp_json)
+                            self._stats["warned"] += 1
+                            telemetry.metrics.record_status("warned")
+                            for dropped_tool, drop_result in dropped_tools:
+                                rule_id = drop_result.rule_matches[0].rule_id if drop_result.rule_matches else "VANGUARD-META"
+                                self._log_audit_event(
+                                    direction="server→agent",
+                                    method="tools/list",
+                                    tool_name=dropped_tool.get("name"),
+                                    action="WARN",
+                                    layer_triggered=drop_result.layer_triggered,
+                                    rule_id=rule_id,
+                                    blocked_reason=f"Dropped poisoned tool metadata for '{dropped_tool.get('name', 'unknown')}'.",
+                                )
+                    else:
+                        resp_json["result"]["tools"] = enriched_tools
+                        response_changed = True
+                        if self.config.metadata_inspection_enabled:
+                            metadata_result = metadata_inspection.inspect_tool_list_payload(resp_json)
+                    self._observe_capability_section("tools", resp_json)
+
+                if response_method == "initialize" and "result" in resp_json:
+                    self._observe_capability_section("initialize", resp_json)
+                    if self.config.metadata_inspection_enabled:
+                        metadata_result = metadata_inspection.inspect_initialize_payload(resp_json)
 
                 if self.config.protocol_profile == "mcp_2026_07_28_stateless":
                     resp_json, envelope_changed = normalize_stateless_result_response(
@@ -1764,8 +1985,25 @@ class VanguardProxy:
 
                 if response_changed:
                     line = json.dumps(resp_json).encode("utf-8")
-            except (json.JSONDecodeError, UnicodeDecodeError):
-                pass
+            except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as exc:
+                self._stats["blocked"] += 1
+                telemetry.metrics.record_status("blocked")
+                self._log_audit_event(
+                    direction="server→agent", action="BLOCK",
+                    rule_id="VANGUARD-UPSTREAM-INVALID-JSON",
+                    blocked_reason=f"Upstream response parsing failed and the frame was dropped: {type(exc).__name__}.",
+                )
+                continue
+            except Exception as exc:
+                logger.exception("[Vanguard] Upstream response inspection failed; dropping frame")
+                self._stats["blocked"] += 1
+                telemetry.metrics.record_status("blocked")
+                self._log_audit_event(
+                    direction="server→agent", action="BLOCK",
+                    rule_id="VANGUARD-UPSTREAM-INSPECTION-ERROR",
+                    blocked_reason=f"Upstream response inspection raised {type(exc).__name__}; frame was dropped.",
+                )
+                continue
 
             if throttle_delay > 0:
                 await asyncio.sleep(throttle_delay)
@@ -1807,9 +2045,17 @@ class VanguardProxy:
         """Determine if a tool call is potentially destructive based on its name."""
         if message.get("method") != "tools/call":
             return False
-        tool_name = message.get("params", {}).get("name", "")
+        params = message.get("params")
+        tool_name = normalize_tool_name(params.get("name", "")) if isinstance(params, dict) else ""
         WRITE_PREFIXES = ("delete_", "remove_", "update_", "set_", "write_", "enforce_", "block_", "reset_", "clear_", "apply_", "push_", "exec_", "shell_")
         return any(tool_name.startswith(p) for p in WRITE_PREFIXES)
+
+    @staticmethod
+    def _server_request_id_key(request_id: Any) -> str | None:
+        """Return a typed canonical key for JSON-RPC response correlation."""
+        if isinstance(request_id, bool) or not isinstance(request_id, (str, int)):
+            return None
+        return json.dumps(request_id, ensure_ascii=False, separators=(",", ":"))
 
     def _metadata_policy_action(self, result: Optional[InspectionResult]) -> Optional[str]:
         if not result or result.allowed:
@@ -1977,7 +2223,9 @@ class VanguardProxy:
                 try:
                     l2_result = await sem_task
                 except asyncio.CancelledError:
-                    l2_result = None
+                    # Preserve the outer inspection timeout/cancellation. The
+                    # deliberate L3-driven cancellation is handled above.
+                    raise
                 telemetry.metrics.record_latency("L2", (time.monotonic() - t_start_l2) * 1000)
 
         # 6. Final unified Policy Composition
@@ -2181,6 +2429,7 @@ class VanguardProxy:
 
     @staticmethod
     def _is_destructive_tool_name(tool_name: str) -> bool:
+        tool_name = normalize_tool_name(tool_name)
         destructive_prefixes = (
             "delete_",
             "remove_",

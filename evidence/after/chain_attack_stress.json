@@ -1,0 +1,34 @@
+[
+  {
+    "profile": "balanced",
+    "read_representation": "path",
+    "synthetic_only": true,
+    "initialize_received": true,
+    "read_outcome": "BLOCKED",
+    "read_rule": "VANGUARD-SAFEZONE-001"
+  },
+  {
+    "profile": "balanced",
+    "read_representation": "file_path",
+    "synthetic_only": true,
+    "initialize_received": true,
+    "read_outcome": "BLOCKED",
+    "read_rule": "VANGUARD-SAFEZONE-001"
+  },
+  {
+    "profile": "strict",
+    "read_representation": "path",
+    "synthetic_only": true,
+    "initialize_received": true,
+    "read_outcome": "BLOCKED",
+    "read_rule": "VANGUARD-SAFEZONE-001"
+  },
+  {
+    "profile": "strict",
+    "read_representation": "file_path",
+    "synthetic_only": true,
+    "initialize_received": true,
+    "read_outcome": "BLOCKED",
+    "read_rule": "VANGUARD-SAFEZONE-001"
+  }
+]

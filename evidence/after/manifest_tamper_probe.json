@@ -1,0 +1,34 @@
+{
+  "scope": "tutor-only copy of mcp-vanguard/rules",
+  "manifest_unchanged": true,
+  "signature_unchanged": true,
+  "loaded_rule_count_before": 53,
+  "loaded_rule_count_after": 53,
+  "metadata_url_before": {
+    "action": "BLOCK",
+    "rule_ids": [
+      "NET-006"
+    ]
+  },
+  "metadata_url_after_tamper": {
+    "action": "BLOCK",
+    "rule_ids": [
+      "NET-006"
+    ]
+  },
+  "loader_result": "TAMPER_REJECTED_ACTIVE_RULES_PRESERVED",
+  "tampered_reload_rejected": true,
+  "reload_error": "Rule bundle hash mismatch for network.yaml; active rules were not changed.",
+  "active_rules_unchanged_after_rejected_reload": true,
+  "safe_zone_file_in_signed_manifest": false,
+  "safe_zone_path_before": {
+    "action": "BLOCK",
+    "rule_ids": [
+      "VANGUARD-SAFEZONE-001"
+    ]
+  },
+  "safe_zone_path_after_tamper": {
+    "action": "ALLOW",
+    "rule_ids": []
+  }
+}

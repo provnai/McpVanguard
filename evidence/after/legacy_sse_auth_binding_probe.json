@@ -1,0 +1,18 @@
+{
+  "probe": "legacy_sse_cross_principal_message_binding",
+  "transport": "actual MCP SDK SseServerTransport.handle_post_message",
+  "route": "actual McpVanguard core.sse_server.handle_messages",
+  "auth_result": "mocked success for tenant-b; session belongs to tenant-a",
+  "session_owner_recorded": true,
+  "session_owner": {
+    "client_id": "tenant-a",
+    "issuer": null,
+    "subject": "tenant-a"
+  },
+  "asgi_user_present_on_post": true,
+  "post_status": 404,
+  "forwarded_request_id": null,
+  "forwarded_tool": null,
+  "forwarded_by_session_transport": false,
+  "note": "The legacy /messages POST authenticated as tenant-b while the SDK session owner was tenant-a. The acceptance criterion is an SDK rejection and no enqueue to the session stream. No upstream process was started and the synthetic tool call was not executed."
+}

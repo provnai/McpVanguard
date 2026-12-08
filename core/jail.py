@@ -1,7 +1,8 @@
 """
 core/jail.py
 Task 1: Kernel-Level Jailing logic for Linux (openat2) and Windows (GetFinalPathNameByHandleW).
-Provides deterministic path validation and TOCTOU protection.
+Provides path validation against configured Safe Zones. It does not provide
+race-free containment of the operation performed later by an MCP server.
 """
 
 import os

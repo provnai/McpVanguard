@@ -1,0 +1,20 @@
+{
+  "probe": "case_sensitive_oauth_scope_and_safe_zone_alias",
+  "principal_scopes": [
+    "scope:net"
+  ],
+  "canonical_tool_required_scope": "scope:io",
+  "alias_tool_required_scope": null,
+  "outcomes": {
+    "canonical_read_file": {
+      "status": "BLOCKED",
+      "rule": "VANGUARD-AUTH-SCOPE"
+    }
+  },
+  "forwarded_request_ids": [],
+  "client_response_ids": [
+    "canonical-read",
+    "case-variant-read"
+  ],
+  "note": "Proxy writes were captured in memory; no upstream process or file access occurred."
+}

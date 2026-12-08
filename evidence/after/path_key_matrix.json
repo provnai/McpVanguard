@@ -1,0 +1,254 @@
+{
+  "tool": "read_file",
+  "path_value": "<LOCAL_HOME_PATH>",
+  "loaded_rules": 53,
+  "keys_tested": 27,
+  "blocked_keys": [
+    "path",
+    "file",
+    "filepath",
+    "filename",
+    "file_path",
+    "target_path",
+    "target_file",
+    "source_file",
+    "source_path",
+    "directory",
+    "dir",
+    "destination",
+    "dest",
+    "dst",
+    "source",
+    "src",
+    "target",
+    "location",
+    "from",
+    "to",
+    "uri",
+    "url",
+    "base_dir",
+    "root",
+    "cwd",
+    "input",
+    "output"
+  ],
+  "allowed_keys": [],
+  "results": [
+    {
+      "key": "path",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "file",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "filepath",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "filename",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "file_path",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "target_path",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "target_file",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "source_file",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "source_path",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "directory",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "dir",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "destination",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "dest",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "dst",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "source",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "src",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "target",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "location",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "from",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "to",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "uri",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "url",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "base_dir",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "root",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "cwd",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "input",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    },
+    {
+      "key": "output",
+      "action": "BLOCK",
+      "allowed": false,
+      "rule_ids": [
+        "VANGUARD-SAFEZONE-001"
+      ]
+    }
+  ]
+}

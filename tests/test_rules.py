@@ -268,17 +268,15 @@ class TestInspectionResultShape:
 
 
 class TestRegexBackendSafety:
-    def test_invalid_regex_uses_never_match_fallback(self):
+    def test_invalid_regex_rejects_rule_instead_of_silently_disabling_it(self):
         from core.rules_engine import Rule
 
-        rule = Rule(
-            {
-                "id": "BROKEN-001",
-                "pattern": "(",
-                "match_fields": ["params.arguments.content"],
-            },
-            source_file="runtime",
-        )
-
-        match = rule.check(make_tool_call("send_message", content="hello world"))
-        assert match is None
+        with pytest.raises(ValueError, match="Invalid regex"):
+            Rule(
+                {
+                    "id": "BROKEN-001",
+                    "pattern": "(",
+                    "match_fields": ["params.arguments.content"],
+                },
+                source_file="runtime",
+            )

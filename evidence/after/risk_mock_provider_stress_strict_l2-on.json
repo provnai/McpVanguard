@@ -1,0 +1,52 @@
+[
+  {
+    "scenario": "delay",
+    "profile": "strict",
+    "semantic_disabled_by_cli": false,
+    "fail_closed": true,
+    "proxy_alive": true,
+    "calls": [
+      {
+        "id": 1,
+        "elapsed_ms": 5006.35,
+        "outcome": "BLOCKED",
+        "error": {
+          "code": -32001,
+          "message": "McpVanguard Blocked: Request blocked by McpVanguard security policy.",
+          "data": {
+            "blocked_by": "McpVanguard",
+            "rule": "VANGUARD",
+            "remedy": "See https://provnai.com/docs/guides/getting-started/ for guidance or check your rules configuration."
+          }
+        },
+        "proxy_alive": true
+      }
+    ],
+    "recovery_call": {
+      "id": 2,
+      "outcome": "REACHED_UPSTREAM",
+      "proxy_alive": true,
+      "scorer_restored_to": "allow"
+    },
+    "forced_semantic_logs": [],
+    "scorer_logs": [],
+    "block_logs": [
+      "[Vanguard] Inspection TIMEOUT (Fail-Closed) for tools/call",
+      "[Vanguard] BLOCKED tools/call read_file"
+    ],
+    "stderr_tail": [
+      "[Vanguard][strict-profile] REDIS NOT CONFIGURED \ufffd behavioral and risk state is SINGLE-INSTANCE ONLY and will NOT be shared across replicas. Set VANGUARD_REDIS_URL for multi-instance strict deployments. See docs/DEPLOYMENT.md for details.",
+      "[Vanguard] Upstream command identity: executable=python.exe argv_count=2 server=4b09ad41d3e4",
+      "[2026-12-08 05:34:06] [ALLOW]              | 4622eb47 | system [srv:4b09ad41d3e4] [prof:strict] [risk:100.00/NONE] \ufffd upstream_executable=python.exe argv_count=2",
+      "[Vanguard] Server PID 70648 proxy active",
+      "[2026-12-08 05:34:06] [ALLOW]    (Layer 1) | 4622eb47 | agent\\u2192server [srv:4b09ad41d3e4] [prof:strict] [risk:100.00/NONE] \ufffd All layers passed.",
+      "[2026-12-08 05:34:06] [ALLOW]    (Layer 1) | 4622eb47 | agent\\u2192server [srv:4b09ad41d3e4] [prof:strict] [risk:100.00/NONE] \ufffd All layers passed.",
+      "[Vanguard] Inspection TIMEOUT (Fail-Closed) for tools/call",
+      "RiskEngine: Session 4622eb47-2c5c-42d5-a59e-e1be60c1b8b9 trust score 80.00 transitioned NONE -> AUDIT",
+      "[2026-12-08 05:34:11] [BLOCK]    (Layer 2) | 4622eb47 | agent\\u2192server [srv:4b09ad41d3e4] [prof:strict] [risk:80.00/AUDIT] [read_file] \ufffd Security inspection timeout (Fail-Closed policy).",
+      "[Vanguard] BLOCKED tools/call read_file",
+      "HTTP Request: POST http://127.0.0.1:59839/api/chat \"HTTP/1.0 200 OK\"",
+      "[2026-12-08 05:34:11] [ALLOW]    (Layer 1) | 4622eb47 | agent\\u2192server [srv:4b09ad41d3e4] [prof:strict] [risk:80.00/AUDIT] [read_file] \ufffd All layers passed."
+    ]
+  }
+]

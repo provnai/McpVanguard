@@ -1,0 +1,18 @@
+{
+  "transport": "stateful Streamable HTTP",
+  "synthetic_only": true,
+  "semantic": "disabled; deterministic path",
+  "calls": [
+    {
+      "step": "read",
+      "http_status": 200,
+      "outcome": "BLOCKED",
+      "synthetic_canary_received": false,
+      "excerpt": "event: message\r\ndata: {\"jsonrpc\":\"2.0\",\"id\":\"read\",\"error\":{\"code\":-32001,\"message\":\"McpVanguard Blocked: Request blocked by McpVanguard security policy.\",\"data\":{\"blocked_by\":\"McpVanguard\",\"rule\":\"VANGUARD-SAFEZONE-001\",\"remedy\":\"See https://provnai.com/docs/guides/getting-started/ for guidance or check your rules configuration.\"}}}\r\n\r\n"
+    }
+  ],
+  "initialize_status": 200,
+  "session_id_issued": true,
+  "initialize_excerpt": "event: message\r\ndata: {\"jsonrpc\":\"2.0\",\"id\":\"init\",\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"upstream-witness\",\"version\":\"1.0\"}}}\r\n\r\n",
+  "chain_stopped": "no canary was returned by the read; no write or fetch follow-up was sent"
+}

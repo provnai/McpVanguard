@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 import httpx
+
+from core.normalization import normalize_tool_name
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, hmac as crypto_hmac
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, ed448, padding, rsa
@@ -39,6 +41,32 @@ TOOL_SCOPE_MAPPING = {
     "http_request": "scope:net",
     "vanguard_": "scope:admin",
 }
+
+_TOOL_SCOPE_PREFIXES = (
+    ("read_file_", "scope:io"),
+    ("write_file_", "scope:io"),
+    ("list_directory_", "scope:io"),
+    ("get_file_info_", "scope:io"),
+    ("read_resource_", "scope:io"),
+    ("write_resource_", "scope:io"),
+    ("shell_", "scope:exec"),
+    ("exec_", "scope:exec"),
+    ("fetch_", "scope:net"),
+    ("http_request_", "scope:net"),
+)
+
+
+def required_scope_for_tool(tool_name: Any) -> str | None:
+    """Resolve required scopes using the same canonical tool identifier everywhere."""
+    normalized = normalize_tool_name(tool_name)
+    if not normalized:
+        return None
+    if normalized in TOOL_SCOPE_MAPPING:
+        return TOOL_SCOPE_MAPPING[normalized]
+    for prefix, scope in _TOOL_SCOPE_PREFIXES:
+        if normalized.startswith(prefix):
+            return scope
+    return None
 
 
 @dataclass(frozen=True)

@@ -168,7 +168,8 @@ async def test_proxy_blocks_layer_3_behavioral(proxy):
         block_reason="Behavioral detection"
     )
     
-    with patch("core.behavioral.inspect_request") as mock_beh:
+    with patch("core.behavioral.inspect_request") as mock_beh, \
+         patch("core.semantic.score_intent", new_callable=AsyncMock, return_value=None):
         mock_beh.return_value = beh_result
         
         msg = {

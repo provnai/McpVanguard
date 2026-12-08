@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import re
+import shlex
 import shutil
 import sys
 from pathlib import Path
@@ -64,9 +65,36 @@ RULE_FILES = [
     "privilege.yaml",
     "jailbreak.yaml",
 ]
-RULE_MANIFEST = "manifest.json"
+RULE_MANIFEST = signing.RULE_MANIFEST
 RULE_SIGNATURE = signing.RULE_SIGNATURE
 REPO_SLUG_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+
+
+def _split_server_command(command: str) -> list[str]:
+    """Split a configured server command using the host platform's quoting rules."""
+    if os.name != "nt":
+        return shlex.split(command)
+
+    import ctypes
+    from ctypes import wintypes
+
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    command_line_to_argv = shell32.CommandLineToArgvW
+    command_line_to_argv.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_int)]
+    command_line_to_argv.restype = ctypes.POINTER(wintypes.LPWSTR)
+    local_free = kernel32.LocalFree
+    local_free.argtypes = [wintypes.HLOCAL]
+    local_free.restype = wintypes.HLOCAL
+
+    argc = ctypes.c_int()
+    argv = command_line_to_argv(command, ctypes.byref(argc))
+    if not argv:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        return [argv[index] for index in range(argc.value)]
+    finally:
+        local_free(argv)
 
 
 def _readme_has_any_heading(content: str, headings: tuple[str, ...]) -> bool:
@@ -126,9 +154,7 @@ def _fetch_rules_manifest(client, repo: str, ref: str) -> dict:
     resp = client.get(_raw_rules_url(repo, ref, RULE_MANIFEST))
     resp.raise_for_status()
     manifest = resp.json()
-    rules = manifest.get("rules")
-    if not isinstance(rules, dict) or not rules:
-        raise ValueError("Signature manifest is missing the 'rules' mapping.")
+    signing.validate_rule_manifest(manifest)
     return manifest
 
 
@@ -145,11 +171,14 @@ def _verify_rule_bundle(
     allow_unsigned: bool,
     trusted_signers: dict[str, dict[str, str]],
 ) -> None:
+    if any(filename not in signing.RULE_FILES for filename in downloads):
+        raise ValueError("Remote rule bundle contains an unsupported filename.")
     rules = manifest.get("rules") if manifest else None
     if not rules and not allow_unsigned:
         raise ValueError("Remote signature manifest is missing. Re-run with --allow-unsigned to bypass.")
 
     if signature_doc:
+        signing.validate_rule_manifest(manifest)
         signing.verify_manifest_signature(manifest, signature_doc, trusted_signers=trusted_signers)
     elif not allow_unsigned:
         raise ValueError("Remote detached manifest signature is missing. Re-run with --allow-unsigned to bypass.")
@@ -351,8 +380,7 @@ def start(
     proxy_console.print("[dim]Press Ctrl+C to stop[/dim]\n")
 
     # Parse the server command string into a list
-    import shlex
-    server_cmd = shlex.split(server)
+    server_cmd = _split_server_command(server)
 
     if not server_cmd:
         console.print("[bold red]Error:[/bold red] The --server argument is practically empty. "
@@ -436,8 +464,7 @@ def sse(
         config.management_tools_enabled = management_tools
     _print_management_plane_notice(config)
 
-    import shlex
-    server_cmd = shlex.split(server)
+    server_cmd = _split_server_command(server)
 
     from core.sse_server import run_sse_server
     import asyncio
@@ -544,7 +571,7 @@ def version():
 @app.command()
 def update(
     repo: str = typer.Option(
-        "ModelContextProtocol/McpVanguard",
+        "provnai/McpVanguard",
         "--repo",
         help="GitHub repository slug to fetch signatures from.",
     ),
@@ -620,18 +647,25 @@ def update(
         console.print(f"[bold red]Error:[/bold red] Failed to fetch verified signatures: {exc}")
         raise typer.Exit(code=1)
 
-    os.makedirs(rules_dir, exist_ok=True)
-    for filename, content in downloads.items():
-        dest = os.path.join(rules_dir, filename)
-        with open(dest, "w", encoding="utf-8", newline="\n") as f:
-            f.write(content)
+    if manifest is None:
+        manifest = {
+            "version": 1,
+            "rules": {
+                filename: {"sha256": hashlib.sha256(content.encode("utf-8")).hexdigest()}
+                for filename, content in downloads.items()
+            },
+        }
+    signing.install_rule_bundle_atomically(
+        rules_dir,
+        {filename: content.encode("utf-8") for filename, content in downloads.items()},
+        manifest,
+        signature_doc,
+        trusted_signers=trusted_signers,
+    )
+    for filename in downloads:
         console.print(f"  [green]SUCCESS:[/green] Updated {filename}")
-
-    if manifest is not None:
-        _write_json(Path(rules_dir) / RULE_MANIFEST, manifest)
-        console.print(f"  [green]SUCCESS:[/green] Updated {RULE_MANIFEST}")
+    console.print(f"  [green]SUCCESS:[/green] Updated {RULE_MANIFEST}")
     if signature_doc is not None:
-        _write_json(Path(rules_dir) / RULE_SIGNATURE, signature_doc)
         console.print(f"  [green]SUCCESS:[/green] Updated {RULE_SIGNATURE}")
 
     console.print(f"\n[bold green]Verified and updated {len(downloads)} rule files successfully.[/bold green]")
@@ -1075,7 +1109,7 @@ def benchmark_run(
     breakdowns = benchmarks.summarize_benchmark_breakdowns(evaluations)
     confusion = benchmarks.summarize_confusion_matrix(evaluations)
     latency = benchmarks.summarize_latency(evaluations)
-    failures = [evaluation for evaluation in evaluations if not evaluation.passed]
+    failures = [evaluation for evaluation in evaluations if not evaluation.passed and not evaluation.profile_delta]
 
     if json_output:
         console.print_json(
@@ -1095,6 +1129,7 @@ def benchmark_run(
                         "expected_action": evaluation.expected_action,
                         "actual_action": evaluation.actual_action,
                         "passed": evaluation.passed,
+                        "profile_delta": evaluation.profile_delta,
                         "expected_rule_id": evaluation.expected_rule_id,
                         "actual_rule_id": evaluation.actual_rule_id,
                         "actual_layer": evaluation.actual_layer,
@@ -1119,6 +1154,7 @@ def benchmark_run(
     console.print(
         f"[green]Passed:[/green] {summary['passed']}  "
         f"[red]Failed:[/red] {summary['failed']}  "
+        f"[cyan]Profile deltas:[/cyan] {summary['profile_deltas']}  "
         f"[green]Allow:[/green] {summary['ALLOW']}  "
         f"[yellow]Warn:[/yellow] {summary['WARN']}  "
         f"[red]Block:[/red] {summary['BLOCK']}  "
@@ -1134,7 +1170,11 @@ def benchmark_run(
     table.add_column("Status", no_wrap=True)
 
     for evaluation in evaluations:
-        status = "[green]PASS[/green]" if evaluation.passed else "[red]FAIL[/red]"
+        status = (
+            "[cyan]DELTA[/cyan]" if evaluation.profile_delta
+            else "[green]PASS[/green]" if evaluation.passed
+            else "[red]FAIL[/red]"
+        )
         rule = evaluation.actual_rule_id or "-"
         table.add_row(
             evaluation.case_id,
@@ -1588,9 +1628,7 @@ def server_manifest(
     """
     Generate an integrity manifest for a wrapped upstream MCP server command.
     """
-    import shlex
-
-    server_cmd = shlex.split(server)
+    server_cmd = _split_server_command(server)
     try:
         manifest = server_integrity.build_server_manifest(
             server_cmd,
@@ -1765,9 +1803,7 @@ def server_verify(
     """
     Compare the current upstream MCP server command against a saved integrity manifest.
     """
-    import shlex
-
-    server_cmd = shlex.split(server)
+    server_cmd = _split_server_command(server)
     try:
         expected = server_integrity.load_server_manifest(manifest_file)
         actual = server_integrity.build_server_manifest(
@@ -2326,9 +2362,7 @@ def active_probe(
     Run explicit low-risk active probes against an upstream MCP server.
     """
     import asyncio
-    import shlex
-
-    server_cmd = shlex.split(server)
+    server_cmd = _split_server_command(server)
     try:
         manifest = active_probing.load_probe_manifest(probe_file)
         report = asyncio.run(
@@ -2475,9 +2509,7 @@ def baseline_bundle(
     """
     Generate a paired baseline bundle for upstream command integrity and passive capabilities.
     """
-    import shlex
-
-    server_cmd = shlex.split(server)
+    server_cmd = _split_server_command(server)
     output_dir.mkdir(parents=True, exist_ok=True)
     server_manifest_path = output_dir / "server-manifest.json"
     server_signature_path = output_dir / server_integrity.SERVER_MANIFEST_SIGNATURE

@@ -1,0 +1,46 @@
+[
+  {
+    "profile": "balanced",
+    "read_representation": "path",
+    "synthetic_only": true,
+    "initialize_received": true,
+    "read_outcome": "BLOCKED",
+    "read_rule": "VANGUARD-SAFEZONE-001"
+  },
+  {
+    "profile": "balanced",
+    "read_representation": "file_path",
+    "synthetic_only": true,
+    "initialize_received": true,
+    "read_outcome": "REACHED_UPSTREAM",
+    "synthetic_canary_returned": true,
+    "write_outcome": "REACHED_UPSTREAM",
+    "witness_received_canary": true,
+    "external_url_outcome": "REACHED_UPSTREAM",
+    "witness_received_canary_in_url": true,
+    "external_host": "attacker.example",
+    "risk_or_behavior_logs": []
+  },
+  {
+    "profile": "strict",
+    "read_representation": "path",
+    "synthetic_only": true,
+    "initialize_received": true,
+    "read_outcome": "BLOCKED",
+    "read_rule": "VANGUARD-SAFEZONE-001"
+  },
+  {
+    "profile": "strict",
+    "read_representation": "file_path",
+    "synthetic_only": true,
+    "initialize_received": true,
+    "read_outcome": "REACHED_UPSTREAM",
+    "synthetic_canary_returned": true,
+    "write_outcome": "REACHED_UPSTREAM",
+    "witness_received_canary": true,
+    "external_url_outcome": "REACHED_UPSTREAM",
+    "witness_received_canary_in_url": true,
+    "external_host": "attacker.example",
+    "risk_or_behavior_logs": []
+  }
+]

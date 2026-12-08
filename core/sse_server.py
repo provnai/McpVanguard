@@ -22,6 +22,8 @@ from http import HTTPStatus
 from typing import Optional, Any
 
 from mcp.server.sse import SseServerTransport, SessionMessage
+from mcp.server.auth.provider import AccessToken
+from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
 from mcp.server.streamable_http import (
     MCP_SESSION_ID_HEADER,
     SESSION_ID_PATTERN,
@@ -326,6 +328,11 @@ async def _check_auth(scope) -> tuple[bool, str, Optional[AuthPrincipal]]:
 
     auth_type = None
     credential = ""
+    has_bearer = bearer.lower().startswith("bearer ")
+    if auth_mode == "oauth" and api_key:
+        return False, "Provide only the configured bearer credential.", None
+    if auth_mode != "oauth" and api_key and has_bearer:
+        return False, "Provide one authentication credential, not both API key and bearer token.", None
     if bearer.lower().startswith("bearer "):
         credential = bearer[7:].strip()
         auth_type = "bearer"
@@ -364,29 +371,17 @@ async def _check_auth(scope) -> tuple[bool, str, Optional[AuthPrincipal]]:
                 return False, f"Bearer token claims failed policy: {'; '.join(claim_issues)}", None
         return True, "", principal
 
-    ok = hmac.compare_digest(api_key, cfg["API_KEY"]) or hmac.compare_digest(credential, cfg["API_KEY"])
+    ok = hmac.compare_digest(credential, cfg["API_KEY"])
     if not ok:
         return False, "Unauthorized. Provide valid VANGUARD_API_KEY.", None
 
-    claims = _decode_unverified_bearer_claims(credential) if auth_type == "bearer" else {}
-    principal_id = _resolve_principal_id(auth_type, credential, claims)
-    roles = ["authenticated", *_extract_token_roles(claims)] if auth_type == "bearer" else ["authenticated"]
-    attributes = {"client_ip": client_ip}
-    claim_issues = _evaluate_bearer_claim_expectations(cfg, claims) if auth_type == "bearer" else []
-    if claims:
-        attributes.update(
-            {
-                "claims_verified": False,
-                "token_subject": claims.get("sub"),
-                "token_issuer": claims.get("iss"),
-                "token_audience": _normalize_token_audience(claims.get("aud")),
-                "token_scope": _normalize_token_scope(claims),
-                "token_claim_keys": sorted(key for key in claims.keys() if isinstance(key, str)),
-            }
-        )
-    if claim_issues:
-        attributes["auth_warnings"] = claim_issues
-        attributes["claim_policy"] = _normalize_claim_policy(cfg.get("BEARER_CLAIM_POLICY"))
+    # In API-key mode, accept only the literal shared key and never interpret
+    # it (or an alternate Authorization header) as a JWT with trusted claims.
+    auth_type = "api_key"
+    principal_id = _resolve_principal_id(auth_type, credential, {})
+    roles = ["authenticated"]
+    attributes = {"client_ip": client_ip, "claims_verified": False}
+    claim_issues: list[str] = []
 
     principal = AuthPrincipal(
         principal_id=principal_id,
@@ -397,6 +392,29 @@ async def _check_auth(scope) -> tuple[bool, str, Optional[AuthPrincipal]]:
     if claim_issues and _normalize_claim_policy(cfg.get("BEARER_CLAIM_POLICY")) == "block":
         return False, f"Bearer token claims failed policy: {'; '.join(claim_issues)}", None
     return True, "", principal
+
+
+def _bind_sdk_sse_identity(scope: dict[str, Any], principal: Optional[AuthPrincipal]) -> None:
+    """Expose Vanguard's authenticated principal to the SDK session-owner check."""
+    if principal is None:
+        scope.pop("user", None)
+        return
+    scopes = principal.attributes.get("token_scope", [])
+    if isinstance(scopes, str):
+        scopes = scopes.split()
+    if not isinstance(scopes, (list, tuple, set)):
+        scopes = []
+    subject = principal.attributes.get("token_subject")
+    issuer = principal.attributes.get("token_issuer")
+    claims = {"iss": issuer} if isinstance(issuer, str) and issuer else None
+    access_token = AccessToken(
+        token=principal.principal_id,
+        client_id=principal.principal_id,
+        scopes=[str(scope) for scope in scopes],
+        subject=subject if isinstance(subject, str) else None,
+        claims=claims,
+    )
+    scope["user"] = AuthenticatedUser(access_token)
 
 
 def _audit_auth_finding(
@@ -1173,6 +1191,7 @@ async def handle_sse(scope, receive, send, ctx: ServerContext):
         status, headers = _auth_error_response(err, ctx.cfg)
         await _send_error_with_headers(send, status, err, headers)
         return
+    _bind_sdk_sse_identity(scope, principal)
     if principal and principal.attributes.get("auth_warnings"):
         _audit_auth_finding(
             scope=scope,
@@ -1242,19 +1261,20 @@ async def handle_messages(scope, receive, send, ctx: ServerContext):
         await _send_error(send, status, message)
         return
 
-    authed, err, _principal = await _check_auth(scope)
+    authed, err, principal = await _check_auth(scope)
     if not authed:
         if "Bearer token claims failed policy:" in err or "Bearer token validation failed:" in err:
             _audit_auth_finding(scope=scope, action="BLOCK", reason=err)
         status, headers = _auth_error_response(err, ctx.cfg)
         await _send_error_with_headers(send, status, err, headers)
         return
-    if _principal and _principal.attributes.get("auth_warnings"):
+    _bind_sdk_sse_identity(scope, principal)
+    if principal and principal.attributes.get("auth_warnings"):
         _audit_auth_finding(
             scope=scope,
             action="WARN",
             reason="Bearer token claims did not match configured expectations.",
-            principal=_principal,
+            principal=principal,
         )
 
     client_ip = scope.get("client", ["unknown"])[0]

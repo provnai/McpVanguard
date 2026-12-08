@@ -78,6 +78,8 @@ To wrap a local MCP server, use the `start` command:
 vanguard start --profile balanced --server "npx -y @modelcontextprotocol/server-filesystem /var/data"
 ```
 
+The stdio transport accepts newline-delimited JSON-RPC frames. `Content-Length`-framed input is not supported; if a client sends that framing, McpVanguard returns an invalid-request error, audits the rejection, and closes the proxy session instead of waiting on an incomplete body.
+
 ### 3. Cloud SSE Mode (Gateway)
 
 To expose Vanguard as an internet-reachable security gateway (e.g., on Railway), use the `sse` command:
@@ -161,6 +163,8 @@ Tune these limits in `monitor` or `balanced` before enforcing in `strict`. High-
 ### Upstream Server Command Boundary
 
 `MCP_SERVER_COMMAND` / `--server` is operator-owned configuration. Remote MCP clients should never be allowed to choose or mutate the upstream process that McpVanguard spawns.
+
+On Windows, quote an executable path that contains spaces inside the `--server` command string, for example `--server '"C:\Program Files\Python312\python.exe" -m my_mcp_server'`. The CLI uses Windows command-line parsing on Windows and POSIX shell-word parsing on other platforms; no shell is invoked.
 
 McpVanguard starts upstream stdio servers with `asyncio.create_subprocess_exec`, not a shell, so request payloads are not shell-expanded into the gateway process. For hosted deployments, you can also add an executable allowlist:
 

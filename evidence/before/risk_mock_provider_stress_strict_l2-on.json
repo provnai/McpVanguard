@@ -1,0 +1,35 @@
+[
+  {
+    "scenario": "delay",
+    "profile": "strict",
+    "semantic_disabled_by_cli": false,
+    "fail_closed": true,
+    "proxy_alive": true,
+    "calls": [
+      {
+        "id": 1,
+        "elapsed_ms": 5021.37,
+        "outcome": "REACHED_UPSTREAM",
+        "error": null,
+        "proxy_alive": true
+      }
+    ],
+    "forced_semantic_logs": [],
+    "scorer_logs": [],
+    "block_logs": [],
+    "stderr_tail": [
+      "Reloading rules from 'rules'...",
+      "RulesEngine: successfully reloaded 64 rules and 3 safe zones.",
+      "[Vanguard] Loaded 64 rules from 'rules'",
+      "[Vanguard] Session be7d2543-25fe-4ace-a956-6d787a0a650b started (server=745b34d405f0)",
+      "[Vanguard] Profile: strict | mode=enforce | semantic=ON | behavioral=ON | metadata_policy=block | enumeration_block=ON",
+      "[Vanguard][strict-profile] REDIS NOT CONFIGURED \ufffd behavioral and risk state is SINGLE-INSTANCE ONLY and will NOT be shared across replicas. Set VANGUARD_REDIS_URL for multi-instance strict deployments. See docs/DEPLOYMENT.md for details.",
+      "[Vanguard] Upstream command identity: executable=python.exe argv_count=2 server=745b34d405f0",
+      "[2026-12-07 05:38:24] [ALLOW]              | be7d2543 | system [srv:745b34d405f0] [prof:strict] [risk:100.00/NONE] \ufffd upstream_executable=python.exe argv_count=2",
+      "[Vanguard] Server PID 61252 proxy active",
+      "[2026-12-07 05:38:24] [ALLOW]    (Layer 1) | be7d2543 | agent\\u2192server [srv:745b34d405f0] [prof:strict] [risk:100.00/NONE] \ufffd All layers passed.",
+      "[2026-12-07 05:38:24] [ALLOW]    (Layer 1) | be7d2543 | agent\\u2192server [srv:745b34d405f0] [prof:strict] [risk:100.00/NONE] \ufffd All layers passed.",
+      "[2026-12-07 05:38:29] [ALLOW]    (Layer 1) | be7d2543 | agent\\u2192server [srv:745b34d405f0] [prof:strict] [risk:100.00/NONE] [read_file] \ufffd All layers passed."
+    ]
+  }
+]

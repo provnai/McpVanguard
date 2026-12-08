@@ -2,6 +2,7 @@ import pytest
 import json
 import base64
 import time
+from uuid import uuid4
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 from cryptography import x509
@@ -9,6 +10,10 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, padding, rsa
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from cryptography.x509.oid import NameOID
+from mcp.server.sse import SseServerTransport
+from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser, authorization_context
+from mcp.server.auth.provider import AccessToken
+from core.models import AuthPrincipal
 
 from core import auth
 from core.proxy import ProxyConfig
@@ -289,6 +294,60 @@ async def test_handle_messages_rejects_disallowed_origin():
 
 
 @pytest.mark.asyncio
+async def test_legacy_sse_post_is_bound_to_session_principal(monkeypatch):
+    from core import sse_server
+
+    sse_server._rate_limiters.clear()
+    sse_id = uuid4()
+    transport = SseServerTransport("/messages")
+    writer = AsyncMock()
+    transport._read_stream_writers[sse_id] = writer
+    transport._session_owners[sse_id] = authorization_context(
+        AuthenticatedUser(AccessToken(token="owner-a", client_id="api_key:caller-a", scopes=[]))
+    )
+    principal_b = AuthPrincipal(principal_id="api_key:caller-b", auth_type="api_key")
+    principal_a = AuthPrincipal(principal_id="api_key:caller-a", auth_type="api_key")
+    ctx = ServerContext(
+        server_command=["dummy"],
+        config=None,
+        sse_transport=transport,
+        cfg={
+            "API_KEY": "", "AUTH_MODE": "none", "ALLOWED_IPS": [],
+            "ALLOWED_ORIGINS": [], "REQUIRE_ORIGIN": False,
+            "MAX_CONCURRENCY": 5, "MAX_GLOBAL_CONNECTIONS": 10,
+            "RATE_LIMIT_PER_SEC": 100.0, "MAX_BODY_BYTES": 1024,
+        },
+    )
+    scope = {
+        "type": "http", "method": "POST", "path": "/messages",
+        "query_string": f"session_id={sse_id.hex}".encode("ascii"),
+        "client": ["127.0.0.1", 1234],
+        "headers": [(b"content-type", b"application/json"), (b"content-length", b"41")],
+    }
+    check_auth = AsyncMock(return_value=(True, "", principal_b))
+    monkeypatch.setattr("core.sse_server._check_auth", check_auth)
+    send = _SendCollector()
+
+    await handle_messages(scope, _receive_json({"jsonrpc": "2.0", "id": 4, "method": "ping"}), send, ctx)
+
+    assert scope["user"] is not None
+    assert send.messages[0]["status"] == 404
+    writer.send.assert_not_awaited()
+
+    check_auth.return_value = (True, "", principal_a)
+    same_principal_send = _SendCollector()
+    await handle_messages(
+        dict(scope),
+        _receive_json({"jsonrpc": "2.0", "id": 5, "method": "ping"}),
+        same_principal_send,
+        ctx,
+    )
+
+    assert same_principal_send.messages[0]["status"] == 202
+    writer.send.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_check_auth_returns_structured_principal_for_api_key(monkeypatch):
     monkeypatch.setenv("VANGUARD_API_KEY", "top-secret")
 
@@ -310,6 +369,16 @@ def _jwt_like_token(claims: dict) -> str:
     header = base64.urlsafe_b64encode(json.dumps({"alg": "none", "typ": "JWT"}).encode("utf-8")).decode("ascii").rstrip("=")
     payload = base64.urlsafe_b64encode(json.dumps(claims).encode("utf-8")).decode("ascii").rstrip("=")
     return f"{header}.{payload}.signature"
+
+
+def _assert_api_key_identity(principal):
+    assert principal is not None
+    assert principal.auth_type == "api_key"
+    assert principal.principal_id.startswith("api_key:")
+    assert principal.roles == ["authenticated"]
+    assert principal.attributes["claims_verified"] is False
+    assert "token_scope" not in principal.attributes
+    assert "auth_warnings" not in principal.attributes
 
 
 def _b64url(data: bytes) -> str:
@@ -460,7 +529,7 @@ class _SendCollector:
 
 
 @pytest.mark.asyncio
-async def test_check_auth_enriches_bearer_principal_with_unverified_claims(monkeypatch):
+async def test_api_key_bearer_value_does_not_promote_unsigned_claims(monkeypatch):
     token = _jwt_like_token(
         {
             "sub": "user-123",
@@ -481,15 +550,27 @@ async def test_check_auth_enriches_bearer_principal_with_unverified_claims(monke
 
     assert ok is True
     assert message == ""
-    assert principal is not None
-    assert principal.auth_type == "bearer"
-    assert principal.principal_id == "bearer:https://issuer.example:user-123"
-    assert principal.roles == ["authenticated", "admin", "operator"]
-    assert principal.attributes["claims_verified"] is False
-    assert principal.attributes["token_subject"] == "user-123"
-    assert principal.attributes["token_issuer"] == "https://issuer.example"
-    assert principal.attributes["token_audience"] == ["mcpvanguard", "secondary"]
-    assert principal.attributes["token_scope"] == ["tools.read", "tools.write"]
+    _assert_api_key_identity(principal)
+
+
+@pytest.mark.asyncio
+async def test_api_key_and_unsigned_bearer_cannot_be_combined(monkeypatch):
+    monkeypatch.setenv("VANGUARD_AUTH_MODE", "api_key")
+    monkeypatch.setenv("VANGUARD_API_KEY", "shared-api-key-for-test")
+    monkeypatch.setenv("VANGUARD_BEARER_CLAIM_POLICY", "block")
+    token = _jwt_like_token({"sub": "attacker", "roles": ["admin"], "scope": "scope:admin"})
+
+    ok, message, principal = await _check_auth({
+        "client": ["127.0.0.1", 1234],
+        "headers": [
+            (b"x-api-key", b"shared-api-key-for-test"),
+            (b"authorization", f"Bearer {token}".encode("utf-8")),
+        ],
+    })
+
+    assert ok is False
+    assert "one authentication credential" in message
+    assert principal is None
 
 
 @pytest.mark.asyncio
@@ -506,11 +587,7 @@ async def test_check_auth_bearer_claim_parsing_falls_back_cleanly_for_opaque_tok
     assert ok is True
     assert message == ""
     assert principal is not None
-    assert principal.auth_type == "bearer"
-    assert principal.principal_id.startswith("bearer:")
-    assert principal.principal_id != "bearer:"
-    assert principal.roles == ["authenticated"]
-    assert "claims_verified" not in principal.attributes
+    _assert_api_key_identity(principal)
 
 
 @pytest.mark.asyncio
@@ -537,10 +614,7 @@ async def test_check_auth_warns_on_bearer_claim_expectation_mismatch(monkeypatch
     assert ok is True
     assert message == ""
     assert principal is not None
-    assert principal.attributes["claim_policy"] == "warn"
-    assert principal.attributes["auth_warnings"] == [
-        "audience mismatch (expected one of ['mcpvanguard'], got ['wrong-audience'])"
-    ]
+    _assert_api_key_identity(principal)
 
 
 @pytest.mark.asyncio
@@ -562,9 +636,9 @@ async def test_check_auth_blocks_on_bearer_claim_expectation_mismatch(monkeypatc
         }
     )
 
-    assert ok is False
-    assert "issuer mismatch" in message
-    assert principal is None
+    assert ok is True
+    assert message == ""
+    _assert_api_key_identity(principal)
 
 
 @pytest.mark.asyncio
@@ -589,8 +663,7 @@ async def test_check_auth_warns_on_missing_required_bearer_claim(monkeypatch):
     assert ok is True
     assert message == ""
     assert principal is not None
-    assert principal.attributes["token_claim_keys"] == ["iss", "sub"]
-    assert principal.attributes["auth_warnings"] == ["missing required claim 'jti'"]
+    _assert_api_key_identity(principal)
 
 
 @pytest.mark.asyncio
@@ -613,9 +686,9 @@ async def test_check_auth_blocks_when_required_scopes_all_are_missing(monkeypatc
         }
     )
 
-    assert ok is False
-    assert "scope mismatch" in message
-    assert principal is None
+    assert ok is True
+    assert message == ""
+    _assert_api_key_identity(principal)
 
 
 @pytest.mark.asyncio
@@ -645,10 +718,7 @@ async def test_check_auth_accepts_required_bearer_claims_and_scopes(monkeypatch)
     assert ok is True
     assert message == ""
     assert principal is not None
-    assert principal.roles == ["authenticated", "admin"]
-    assert principal.attributes["token_scope"] == ["tools.read", "tools.write"]
-    assert principal.attributes["token_claim_keys"] == ["iss", "jti", "roles", "scope", "sub"]
-    assert "auth_warnings" not in principal.attributes
+    _assert_api_key_identity(principal)
 
 
 @pytest.mark.asyncio
@@ -671,7 +741,7 @@ async def test_check_auth_accepts_string_scp_claim_as_scope_list(monkeypatch):
     assert ok is True
     assert message == ""
     assert principal is not None
-    assert principal.attributes["token_scope"] == ["tools.read", "tools.write"]
+    _assert_api_key_identity(principal)
 
 
 @pytest.mark.asyncio
@@ -1294,28 +1364,34 @@ async def test_handle_messages_audits_auth_warnings_and_continues(monkeypatch):
 
     send_error.assert_not_awaited()
     transport.handle_post_message.assert_awaited_once()
-    audit_auth.assert_called_once()
-    assert audit_auth.call_args.kwargs["action"] == "WARN"
+    audit_auth.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_handle_mcp_audits_and_blocks_on_claim_policy_failure(monkeypatch):
-    token = _jwt_like_token(
+    now = int(time.time())
+    jwk, token = _rsa_jwk_and_token(
         {
             "sub": "user-123",
-            "iss": "https://unexpected-issuer.example",
+            "iss": "https://issuer.example",
+            "aud": ["mcpvanguard"],
+            "exp": now + 300,
         }
     )
-    monkeypatch.setenv("VANGUARD_API_KEY", token)
+    monkeypatch.setenv("VANGUARD_AUTH_MODE", "oauth")
+    monkeypatch.setenv("VANGUARD_JWKS_JSON", json.dumps({"keys": [jwk]}))
     monkeypatch.setenv("VANGUARD_EXPECTED_BEARER_ISSUER", "https://issuer.example")
+    monkeypatch.setenv("VANGUARD_REQUIRED_BEARER_CLAIMS", "jti")
     monkeypatch.setenv("VANGUARD_BEARER_CLAIM_POLICY", "block")
+    monkeypatch.delenv("VANGUARD_API_KEY", raising=False)
 
     ctx = ServerContext(
         server_command=["python", "-c", "print('hello')"],
         config=None,
         sse_transport=MagicMock(),
         cfg={
-            "API_KEY": token,
+            "AUTH_MODE": "oauth",
+            "API_KEY": "",
             "ALLOWED_IPS": [],
             "ALLOWED_ORIGINS": [],
             "REQUIRE_ORIGIN": False,
@@ -1345,7 +1421,7 @@ async def test_handle_mcp_audits_and_blocks_on_claim_policy_failure(monkeypatch)
         await handle_mcp(scope, AsyncMock(), AsyncMock(), ctx)
 
     send_error.assert_awaited_once()
-    assert send_error.await_args.args[1] == 403
+    assert send_error.await_args.args[1] == 401
     audit_auth.assert_called_once()
     assert audit_auth.call_args.kwargs["action"] == "BLOCK"
 

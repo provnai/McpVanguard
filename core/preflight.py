@@ -88,8 +88,9 @@ def run_preflight(
     # Determine if this tool call is a risky operation (helps with PRE-TRUST-001)
     is_risky_op = False
     if isinstance(message, dict) and message.get("method") == "tools/call":
-        tool_name = message.get("params", {}).get("name", "")
-        if is_destructive_tool_fn and is_destructive_tool_fn(tool_name):
+        params = message.get("params")
+        tool_name = params.get("name", "") if isinstance(params, dict) else ""
+        if isinstance(tool_name, str) and is_destructive_tool_fn and is_destructive_tool_fn(tool_name):
             is_risky_op = True
 
     def _normalize(value: Any, path: str, depth: int) -> Any:

@@ -6,6 +6,8 @@ Loads YAML rule files from rules/ and matches against every MCP tool call.
 
 from __future__ import annotations
 import ipaddress
+import hashlib
+import json
 import re as stdlib_re
 import time
 import logging
@@ -21,6 +23,8 @@ from importlib import resources as importlib_resources
 from core.models import InspectionResult, RuleMatch, RuleAction, RuleSeverity, SafeZone
 from core.jail import check_path_jail
 from core import safe_regex
+from core.normalization import PATH_LIKE_KEYS, normalize_field_key, normalize_tool_name
+from core import signing
 
 logger = logging.getLogger(__name__)
 _REPEATED_CHAR_BACKREF = stdlib_re.compile(r"^\(\.\)\\1\{(\d+),\}$")
@@ -31,30 +35,7 @@ _RECURSIVE_MATCH_RULE_FILES = {
     "privilege.yaml",
     "strict_overlay.yaml",
 }
-_PATH_LIKE_KEYS = {
-    "path",
-    "file",
-    "filepath",
-    "filename",
-    "directory",
-    "dir",
-    "destination",
-    "dest",
-    "dst",
-    "source",
-    "src",
-    "target",
-    "location",
-    "from",
-    "to",
-    "uri",
-    "url",
-    "base_dir",
-    "root",
-    "cwd",
-    "input",
-    "output",
-}
+_PATH_LIKE_KEYS = PATH_LIKE_KEYS
 _COMMAND_LIKE_KEYS = {
     "command",
     "cmd",
@@ -108,6 +89,8 @@ class Rule:
 
         if self.matcher == "regex":
             pattern_str = data.get("pattern", "")
+            if not isinstance(pattern_str, str) or not pattern_str:
+                raise ValueError(f"Regex rule {self.rule_id} must provide a non-empty string pattern.")
             repeated_threshold = self._extract_repeated_character_threshold(pattern_str)
             if repeated_threshold is not None:
                 self.matcher = "repeated_char_run"
@@ -116,8 +99,7 @@ class Rule:
             try:
                 self.pattern = safe_regex.compile(pattern_str, safe_regex.IGNORECASE)
             except safe_regex.RegexCompileError as e:
-                logger.error(f"Invalid regex in rule {self.rule_id}: {e}")
-                self.pattern = safe_regex.never_match_pattern()
+                raise ValueError(f"Invalid regex in rule {self.rule_id}: {e}") from e
 
     # Shared thread-pool: runs regex matches with a timeout to prevent ReDoS
     _match_pool = ThreadPoolExecutor(max_workers=12, thread_name_prefix="vanguard-re")
@@ -158,7 +140,7 @@ class Rule:
         if self.match_tools:
             params = message.get("params")
             tool_name = str(params.get("name", "")) if isinstance(params, dict) else ""
-            if tool_name not in self.match_tools:
+            if normalize_tool_name(tool_name) not in {normalize_tool_name(name) for name in self.match_tools}:
                 return None
 
         for field_path, value in self._candidate_values(message):
@@ -409,7 +391,7 @@ class Rule:
         if not field_path:
             return ""
         last = field_path.rsplit(".", 1)[-1]
-        return last.split("[", 1)[0].lower()
+        return normalize_field_key(last.split("[", 1)[0]).casefold()
 
     @staticmethod
     def _has_mixed_script(value: str) -> bool:
@@ -536,33 +518,155 @@ class RulesEngine:
         }
         rules.sort(key=lambda r: severity_order.get(r.severity, 99))
 
+    def _verify_disk_bundle(self) -> dict[str, str] | None:
+        """Read and verify a rule snapshot before parsing or swapping rules.
+
+        Returning the exact text that was hashed keeps activation tied to the
+        content verified here instead of reopening files afterward. ``None``
+        means rules are loaded from packaged resources.
+        """
+        manifest_path = self.rules_dir / signing.RULE_MANIFEST
+        signature_path = self.rules_dir / signing.RULE_SIGNATURE
+        has_manifest = manifest_path.exists()
+        has_signature = signature_path.exists()
+        local_files = (
+            {path.name: path.read_text(encoding="utf-8") for path in self.rules_dir.glob("*.yaml")}
+            if self.rules_dir.is_dir()
+            else {}
+        )
+        allow_unsigned = (
+            os.getenv("VANGUARD_ALLOW_UNSIGNED_RULE_FILES", "false").strip().lower() == "true"
+            or os.getenv("VANGUARD_ALLOW_UNSIGNED_FLEET", "false").strip().lower() == "true"
+        )
+        if has_manifest != has_signature and not (has_manifest and not has_signature and allow_unsigned):
+            raise ValueError("Rule bundle has an incomplete manifest/signature pair; active rules were not changed.")
+        if not has_manifest:
+            if self.rules_dir.exists():
+                if allow_unsigned:
+                    logger.warning("Loading an unsigned local rules directory under explicit operator override.")
+                    return local_files
+                raise ValueError(
+                    "Rule directory has no signed manifest; set VANGUARD_ALLOW_UNSIGNED_RULE_FILES=true "
+                    "only for intentional local rules. Active rules were not changed."
+                )
+
+            # Installed wheels may use importlib.resources rather than a disk
+            # directory. Keep the exact resource text that is verified so the
+            # active rules are parsed from the same snapshot.
+            package_rules = importlib_resources.files("rules")
+            manifest_text = package_rules.joinpath(signing.RULE_MANIFEST).read_text(encoding="utf-8")
+            signature_text = package_rules.joinpath(signing.RULE_SIGNATURE).read_text(encoding="utf-8")
+            manifest = json.loads(manifest_text)
+            signature_doc = json.loads(signature_text)
+            rules = signing.validate_rule_manifest(manifest)
+            if set(rules) != set(signing.RULE_FILES):
+                raise ValueError("Packaged rule manifest must cover the complete vendor rule set.")
+            signing.verify_manifest_signature(manifest, signature_doc, signing.load_trusted_signers())
+            packaged_files: dict[str, str] = {}
+            for filename, entry in rules.items():
+                content = package_rules.joinpath(filename).read_text(encoding="utf-8")
+                if hashlib.sha256(content.encode("utf-8")).hexdigest() != entry["sha256"]:
+                    raise ValueError(f"Packaged rule bundle hash mismatch for {filename}; active rules were not changed.")
+                packaged_files[filename] = content
+            for filename, expected in signing.PINNED_VENDOR_POLICY_FILES.items():
+                resource = package_rules.joinpath(filename)
+                if resource.is_file():
+                    content = resource.read_text(encoding="utf-8")
+                    if hashlib.sha256(content.encode("utf-8")).hexdigest() != expected:
+                        raise ValueError(f"Packaged safety policy hash mismatch for {filename}.")
+                    packaged_files[filename] = content
+            # Safe Zones are intentionally operator-owned and unsigned, but
+            # still parse the exact text read for this reload rather than
+            # reopening the package resource later.
+            safe_zones_resource = package_rules.joinpath("safe_zones.yaml")
+            if safe_zones_resource.is_file():
+                packaged_files["safe_zones.yaml"] = safe_zones_resource.read_text(encoding="utf-8")
+            return packaged_files
+
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        rules = signing.validate_rule_manifest(manifest)
+        if set(rules) != set(signing.RULE_FILES):
+            raise ValueError("Signed rule manifest must cover the complete vendor rule set; active rules were not changed.")
+        if has_signature:
+            signature_doc = json.loads(signature_path.read_text(encoding="utf-8"))
+            signing.verify_manifest_signature(manifest, signature_doc, signing.load_trusted_signers())
+        else:
+            logger.warning("Loading an unsigned rule bundle under explicit operator override.")
+        for filename, entry in rules.items():
+            content = local_files.get(filename)
+            if content is None:
+                raise ValueError(f"Rule bundle is missing {filename}; active rules were not changed.")
+            actual = hashlib.sha256(content.encode("utf-8")).hexdigest()
+            if actual != entry["sha256"]:
+                raise ValueError(f"Rule bundle hash mismatch for {filename}; active rules were not changed.")
+
+        known_policy_files = {
+            *signing.RULE_FILES,
+            *signing.PINNED_VENDOR_POLICY_FILES,
+            "safe_zones.yaml",
+            "mcp38_coverage.yaml",
+        }
+        for filename in sorted(set(local_files) - known_policy_files):
+            if not allow_unsigned:
+                raise ValueError(
+                    f"Unmanifested rule file {filename} is not permitted; set "
+                    "VANGUARD_ALLOW_UNSIGNED_RULE_FILES=true only for an intentional local override."
+                )
+            logger.warning("Loading operator-provided unmanifested rule file %s", filename)
+
+        for filename, expected in signing.PINNED_VENDOR_POLICY_FILES.items():
+            content = local_files.get(filename)
+            if content is None:
+                continue
+            actual = hashlib.sha256(content.encode("utf-8")).hexdigest()
+            if actual != expected:
+                if not allow_unsigned:
+                    raise ValueError(
+                        f"Unsigned safety policy file {filename} differs from the pinned bundle; "
+                        "set VANGUARD_ALLOW_UNSIGNED_RULE_FILES=true only for an intentional local override."
+                    )
+                logger.warning("Loading operator-overridden unsigned policy file %s", filename)
+
+        if (self.rules_dir / "safe_zones.yaml").is_file():
+            logger.info(
+                "Loading operator-owned safe_zones.yaml; it is configurable and is not covered by the vendor rule signature."
+            )
+        return local_files
+
     def reload(self) -> int:
         """
         Atomically reload all rules and safe zones from the rules directory.
         This is non-destructive and safe to call during active sessions.
         """
         logger.info(f"Reloading rules from '{self.rules_dir}'...")
+        verified_files = self._verify_disk_bundle()
         new_rules: list[Rule] = []
         new_safe_zones: list[SafeZone] = []
 
         # 1. Load Rules into temp list
         is_strict = os.environ.get("VANGUARD_PROFILE", "").lower() == "strict"
-        if self.rules_dir.exists():
-            for yaml_file in sorted(self.rules_dir.glob("*.yaml")):
+        if is_strict and verified_files is not None and "strict_overlay.yaml" not in verified_files:
+            raise ValueError("strict_overlay.yaml is required for the strict profile; active rules were not changed.")
+        if verified_files is not None:
+            for filename, content in sorted(verified_files.items()):
                 try:
-                    if yaml_file.name == "safe_zones.yaml":
+                    if filename == "safe_zones.yaml":
                         continue
-                    if yaml_file.name == "strict_overlay.yaml" and not is_strict:
+                    if filename == "mcp38_coverage.yaml":
                         continue
-                    with open(yaml_file, "r", encoding="utf-8") as f:
-                        data = yaml.safe_load(f)
+                    if filename == "strict_overlay.yaml" and not is_strict:
+                        continue
+                    data = yaml.safe_load(content)
                     if not isinstance(data, list):
-                        continue
+                        raise ValueError(f"Rule file {filename} must contain a YAML list.")
                     for rule_data in data:
-                        if isinstance(rule_data, dict) and "id" in rule_data and ("pattern" in rule_data or "matcher" in rule_data):
-                            new_rules.append(Rule(rule_data, source_file=yaml_file.name))
+                        if not isinstance(rule_data, dict):
+                            raise ValueError(f"Rule file {filename} contains a non-object entry.")
+                        if "id" not in rule_data or not ("pattern" in rule_data or "matcher" in rule_data):
+                            raise ValueError(f"Rule file {filename} contains an incomplete rule entry.")
+                        new_rules.append(Rule(rule_data, source_file=filename))
                 except Exception as e:
-                    logger.error(f"Failed to load rules from {yaml_file.name}: {e}")
+                    raise ValueError(f"Failed to load rules from {filename}: {e}") from e
         else:
             # Fallback: load packaged rules from importlib.resources when running from an installed wheel
             try:
@@ -573,7 +677,6 @@ class RulesEngine:
                     "network.yaml",
                     "privilege.yaml",
                     "jailbreak.yaml",
-                    "mcp38_coverage.yaml",
                     "strict_overlay.yaml",
                 ]):
                     try:
@@ -589,21 +692,22 @@ class RulesEngine:
                             if isinstance(rule_data, dict) and "id" in rule_data and ("pattern" in rule_data or "matcher" in rule_data):
                                 new_rules.append(Rule(rule_data, source_file=name))
                     except Exception as e:
-                        logger.error(f"Failed to load packaged rule {name}: {e}")
-            except Exception:
-                pass
+                        raise ValueError(f"Failed to load packaged rule {name}: {e}") from e
+            except Exception as e:
+                raise ValueError(f"Failed to load packaged rules: {e}") from e
 
         # 2. Load Safe Zones into temp list
-        config_file = self.rules_dir / "safe_zones.yaml"
-        if config_file.exists():
+        if verified_files is not None and "safe_zones.yaml" in verified_files:
             try:
-                with open(config_file, "r", encoding="utf-8") as f:
-                    data = yaml.safe_load(f)
-                if isinstance(data, list):
-                    for entry in data:
-                        new_safe_zones.append(SafeZone(**entry))
+                data = yaml.safe_load(verified_files["safe_zones.yaml"])
+                if not isinstance(data, list):
+                    raise ValueError("safe_zones.yaml must contain a YAML list.")
+                for entry in data:
+                    if not isinstance(entry, dict):
+                        raise ValueError("safe_zones.yaml contains a non-object entry.")
+                    new_safe_zones.append(SafeZone(**entry))
             except Exception as e:
-                logger.error(f"Failed to load safe zones: {e}")
+                raise ValueError(f"Failed to load safe zones: {e}") from e
         else:
             # Fallback: packaged safe_zones.yaml if present
             try:
@@ -701,7 +805,8 @@ class RulesEngine:
             return None
 
         # Find any safe zones for this tool
-        relevant_zones = [z for z in zones if z.tool == tool_name]
+        canonical_tool_name = normalize_tool_name(tool_name)
+        relevant_zones = [z for z in zones if normalize_tool_name(z.tool) == canonical_tool_name]
         if not relevant_zones:
             return None
 

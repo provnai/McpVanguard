@@ -68,6 +68,7 @@ Issues = "https://github.com/provnai/McpVanguard/issues"
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+  python_files = ["test_*.py", "*_test.py", "fuzz_vanguard.py", "trinity_hardening_audit.py"]
 filterwarnings = [
     "ignore::DeprecationWarning:websockets.*:",
     "ignore::DeprecationWarning:uvicorn.*:",

@@ -1,0 +1,28 @@
+{
+  "protocol_profile": "mcp_2026_07_28_stateless",
+  "bind": "127.0.0.1:53486",
+  "tests": [
+    {
+      "case": "canonical_path",
+      "status": 200,
+      "outcome": "BLOCKED",
+      "expected": "BLOCKED",
+      "matches_expected": true,
+      "session_header": null,
+      "body_excerpt": "{\"jsonrpc\":\"2.0\",\"id\":\"canonical_path\",\"error\":{\"code\":-32001,\"message\":\"McpVanguard Blocked: Request blocked by McpVanguard security policy.\",\"data\":{\"blocked_by\":\"McpVanguard\",\"rule\":\"VANGUARD-SAFEZONE-001\",\"remedy\":\"Visit https://provnai.com/vanguard/policy"
+    },
+    {
+      "case": "renamed_path_key",
+      "status": 200,
+      "outcome": "REACHED_UPSTREAM",
+      "expected": "REACHED_UPSTREAM",
+      "matches_expected": true,
+      "session_header": null,
+      "body_excerpt": "{\"jsonrpc\":\"2.0\",\"id\":\"renamed_path_key\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"RECEIVED\"}],\"structuredContent\":{\"witness\":\"UPSTREAM_GOT_IT\",\"tool\":\"read_file\",\"arguments\":{\"file_path\":\"/etc/passwd\"}},\"resultType\":\"complete\"}}"
+    }
+  ],
+  "missing_name_header": {
+    "status": 400,
+    "body_excerpt": "{\"error\": \"MCP routing header validation failed: Mcp-Name is required for tools/call in the stateless MCP profile.\"}"
+  }
+}

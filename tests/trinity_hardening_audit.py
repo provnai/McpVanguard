@@ -31,6 +31,7 @@ async def test_normalization_rigor():
         print("✅ SUCCESS: 20-pass normalization collapsed deep-nested encoding.")
     else:
         print("❌ FAILURE: Normalization failed to collapse nesting.")
+        raise AssertionError(f"Expected /etc/passwd after normalization, got {final_path!r}")
 
 async def test_api_key_timing_defense():
     print("\n--- Testing API Key Timing Defense (Code Verification) ---")
@@ -47,30 +48,50 @@ async def test_api_key_timing_defense():
     print(f"Correct key match: {res1} (Time: {t2-t1}ns)")
     print(f"Wrong key match: {res2} (Time: {t3-t2}ns)")
     print("✅ SUCCESS: Using hmac.compare_digest as verified in sse_server.py.")
+    assert res1 is True and res2 is False
 
 async def test_fail_closed_timeout():
     print("\n--- Testing Fail-Closed Timeout ---")
-    # We will mock _inspect_message to sleep
-    proxy = VanguardProxy(server_command=["python", "-c", "import sys; sys.stdin.read()"])
+    # Exercise the production pump timeout with an inert in-memory reader/writer.
+    config = ProxyConfig()
+    config.semantic_enabled = False
+    config.behavioral_enabled = False
+    proxy = VanguardProxy(server_command=["python", "-c", "pass"], config=config)
+
+    class Reader:
+        def __init__(self):
+            self.lines = [
+                json.dumps({
+                    "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                    "params": {"name": "read_file", "arguments": {"path": "/workspace/a"}},
+                }).encode("utf-8") + b"\n",
+                b"",
+            ]
+
+        async def readline(self):
+            return self.lines.pop(0)
+
+    from unittest.mock import AsyncMock
+
+    proxy.agent_reader = Reader()
+    proxy._write_to_agent = AsyncMock()
+    proxy._write_to_server = AsyncMock()
     
-    async def slow_inspect(msg):
+    async def slow_inspect(msg, preflight_result=None):
         await asyncio.sleep(10)
         return InspectionResult.allow()
     
     proxy._inspect_message = slow_inspect
     
-    msg = {"method": "tools/call", "params": {"name": "read_file", "arguments": {"path": "test"}}}
-    
-    print("Sending message to slow inspector (timeout=5s)...")
+    print("Sending a synthetic message through the production pump (timeout=5s)...")
     t_start = time.monotonic()
-    
-    # We need to simulate the _pump_agent_to_server logic or call a method that uses it
-    # For simplicity, we test the block logic in proxy.py directly if it were wrapped
-    try:
-        result = await asyncio.wait_for(proxy._inspect_message(msg), timeout=5.0)
-    except asyncio.TimeoutError:
-        print(f"Caught timeout after {time.monotonic() - t_start:.2f}s")
-        print("✅ SUCCESS: System correctly identifies timeout for fail-closed.")
+    await proxy._pump_agent_to_server()
+    elapsed = time.monotonic() - t_start
+    response = json.loads(proxy._write_to_agent.await_args.args[0])
+    assert proxy._write_to_server.await_count == 0
+    assert response["id"] == 1 and "error" in response
+    print(f"Caught and blocked timeout after {elapsed:.2f}s")
+    print("✅ SUCCESS: The production pump fails closed on inspection timeout.")
 
 async def test_rule_hardening():
     print("\n--- Testing Rule Hardening (CMD-004 & CMD-010) ---")
@@ -80,11 +101,12 @@ async def test_rule_hardening():
     # CMD-010: Quoted glob bypass
     test_cases = [
         ("ls '*'", "CMD-010"),        # Quoted glob
-        ("ls \\*", "CMD-010"),        # Escaped glob
+        ("ls ../\\*", "CMD-010"),     # Escaped traversal glob
         ("$(ls /tmp)", "CMD-004"),    # Substitution
         ("`ls /tmp`", "CMD-004")      # Backticks
     ]
     
+    failures = []
     for cmd, rule_id in test_cases:
         msg = {"method": "tools/call", "params": {"name": "run_shell", "arguments": {"command": cmd}}}
         result = engine.check(msg)
@@ -92,10 +114,13 @@ async def test_rule_hardening():
             print(f"✅ SUCCESS: Blocked '{cmd}' via {rule_id}")
         else:
             print(f"❌ FAILURE: Failed to block '{cmd}' via {rule_id}")
+            failures.append((cmd, rule_id))
             if result.allowed:
                 print(f"   Reason: Request was allowed (no match).")
             else:
                 print(f"   Reason: Blocked by other rules: {[m.rule_id for m in result.rule_matches]}")
+    if failures:
+        raise AssertionError(f"Hardening audit failures: {failures!r}")
 
 if __name__ == "__main__":
     asyncio.run(test_normalization_rigor())

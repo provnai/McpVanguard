@@ -13,6 +13,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 from core import __version__, telemetry
+from core.normalization import normalize_identifier
 
 MAX_RUNTIME_RULE_YAML_BYTES = 8 * 1024
 RUNTIME_RULE_APPLY_LIMIT = 5
@@ -54,7 +55,8 @@ ADMIN_ROLES = {"admin", "vanguard_admin", "operator"}
 
 def is_management_tool(name: str) -> bool:
     """Return True if a tool name is one of Vanguard's native management tools."""
-    return name in READ_ONLY_MANAGEMENT_TOOLS or name in MUTATING_MANAGEMENT_TOOLS
+    canonical = normalize_identifier(name)
+    return canonical in READ_ONLY_MANAGEMENT_TOOLS or canonical in MUTATING_MANAGEMENT_TOOLS
 
 
 @dataclass
@@ -84,11 +86,15 @@ def _principal_has_admin(principal: Any) -> bool:
     """Return True if the principal carries any recognised admin role or scope."""
     if principal is None:
         return False
+    attributes = getattr(principal, "attributes", {}) or {}
+    # A shared API key proves possession of the key; it does not authenticate
+    # role/scope claims copied from an unsigned bearer token.
+    if getattr(principal, "auth_type", "") != "bearer" or attributes.get("claims_verified") is not True:
+        return False
     roles = set(getattr(principal, "roles", []) or [])
-    attrs = getattr(principal, "attributes", {}) or {}
     scopes: set[str] = set()
     for key in ("scope", "token_scope"):
-        raw = attrs.get(key, "")
+        raw = attributes.get(key, "")
         if isinstance(raw, str):
             scopes.update(raw.split())
         elif isinstance(raw, (list, tuple, set)):
@@ -97,6 +103,7 @@ def _principal_has_admin(principal: Any) -> bool:
 
 
 def _management_surface(name: str) -> str:
+    name = normalize_identifier(name)
     if name in READ_ONLY_MANAGEMENT_TOOLS:
         return "read_only"
     if name in MUTATING_MANAGEMENT_TOOLS:
@@ -330,6 +337,7 @@ async def handle_vanguard_tool(
     context: Optional[ManagementContext] = None,
 ) -> Dict[str, Any]:
     """Execute a Vanguard native tool and return a JSON-RPC-style tool result."""
+    name = normalize_identifier(name)
     context = context or ManagementContext()
 
     # Management plane gate.

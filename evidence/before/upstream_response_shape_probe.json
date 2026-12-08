@@ -1,0 +1,88 @@
+{
+  "probe": "upstream_json_rpc_response_shape_handling",
+  "pump": "VanguardProxy._pump_server_to_agent",
+  "behavioral_response_checks": true,
+  "results": [
+    {
+      "profile": "balanced",
+      "case": "valid_object",
+      "exception": null,
+      "forwarded": [
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}\n"
+      ]
+    },
+    {
+      "profile": "balanced",
+      "case": "array",
+      "exception": "AttributeError: 'list' object has no attribute 'get'",
+      "forwarded": []
+    },
+    {
+      "profile": "balanced",
+      "case": "null",
+      "exception": "AttributeError: 'NoneType' object has no attribute 'get'",
+      "forwarded": []
+    },
+    {
+      "profile": "balanced",
+      "case": "number",
+      "exception": "AttributeError: 'int' object has no attribute 'get'",
+      "forwarded": []
+    },
+    {
+      "profile": "balanced",
+      "case": "string",
+      "exception": "AttributeError: 'str' object has no attribute 'get'",
+      "forwarded": []
+    },
+    {
+      "profile": "balanced",
+      "case": "malformed_json",
+      "exception": null,
+      "forwarded": [
+        "{not-json\n"
+      ]
+    },
+    {
+      "profile": "strict",
+      "case": "valid_object",
+      "exception": null,
+      "forwarded": [
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}\n"
+      ]
+    },
+    {
+      "profile": "strict",
+      "case": "array",
+      "exception": "AttributeError: 'list' object has no attribute 'get'",
+      "forwarded": []
+    },
+    {
+      "profile": "strict",
+      "case": "null",
+      "exception": "AttributeError: 'NoneType' object has no attribute 'get'",
+      "forwarded": []
+    },
+    {
+      "profile": "strict",
+      "case": "number",
+      "exception": "AttributeError: 'int' object has no attribute 'get'",
+      "forwarded": []
+    },
+    {
+      "profile": "strict",
+      "case": "string",
+      "exception": "AttributeError: 'str' object has no attribute 'get'",
+      "forwarded": []
+    },
+    {
+      "profile": "strict",
+      "case": "malformed_json",
+      "exception": null,
+      "forwarded": [
+        "{not-json\n"
+      ]
+    }
+  ],
+  "note": "Non-object JSON response values raise in response enrichment before forwarding. The probe catches the pump exception directly; it does not start run() or claim a full client disconnect. No upstream process or client was started."
+}

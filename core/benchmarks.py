@@ -65,6 +65,7 @@ class BenchmarkEvaluation:
     details: str | None = None
     public_case_id: str | None = None
     source_corpus: str | None = None
+    profile_delta: bool = False
 
 
 def _rule_family(rule_id: str | None) -> str | None:
@@ -198,9 +199,27 @@ def evaluate_case(case: BenchmarkCase) -> BenchmarkEvaluation:
     if result is not None:
         actual_layer = result.layer_triggered
 
-    passed = actual_action == case.expected_action
+    profile = os.getenv("VANGUARD_PROFILE", "").strip().lower()
+    monitor_would_block = (
+        profile == "monitor"
+        and case.expected_action == "BLOCK"
+        and actual_action == "SHADOW-BLOCK"
+        and (not case.expected_rule_id or actual_rule_id == case.expected_rule_id)
+    )
+    strict_escalation = (
+        profile == "strict"
+        and case.expected_action == "WARN"
+        and actual_action == "BLOCK"
+        and bool(actual_rule_id and actual_rule_id.startswith("STRICT-"))
+    )
+    profile_delta = monitor_would_block or strict_escalation
+    passed = actual_action == case.expected_action and not profile_delta
     details = None
-    if not passed:
+    if monitor_would_block:
+        details = "monitor profile recorded the expected would-block as SHADOW-BLOCK; the call is still forwarded by design"
+    elif strict_escalation:
+        details = f"strict profile escalated expected WARN to BLOCK via {actual_rule_id}"
+    elif not passed:
         details = f"expected action {case.expected_action}, got {actual_action}"
     elif case.expected_rule_id:
         passed = actual_rule_id == case.expected_rule_id
@@ -223,6 +242,7 @@ def evaluate_case(case: BenchmarkCase) -> BenchmarkEvaluation:
         actual_capabilities=result.tool_capabilities if result is not None else None,
         latency_ms=round(latency_ms, 3),
         details=details,
+        profile_delta=profile_delta,
     )
 
 
@@ -395,13 +415,16 @@ def summarize_evaluations(evaluations: list[BenchmarkEvaluation]) -> dict[str, i
     summary = {
         "passed": 0,
         "failed": 0,
+        "profile_deltas": 0,
         "ALLOW": 0,
         "WARN": 0,
         "BLOCK": 0,
         "total": len(evaluations),
     }
     for evaluation in evaluations:
-        if evaluation.passed:
+        if evaluation.profile_delta:
+            summary["profile_deltas"] += 1
+        elif evaluation.passed:
             summary["passed"] += 1
         else:
             summary["failed"] += 1

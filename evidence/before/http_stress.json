@@ -1,0 +1,61 @@
+{
+  "transport": "Streamable HTTP /mcp",
+  "bind": "127.0.0.1:62303",
+  "semantic": "disabled for deterministic test",
+  "tests": [
+    {
+      "case": "canonical_path",
+      "init_status": 200,
+      "call_status": 200,
+      "session_id_issued": true,
+      "outcome": "BLOCKED",
+      "expected": "BLOCKED",
+      "matches_expected": true,
+      "body_excerpt": "event: message\r\ndata: {\"jsonrpc\":\"2.0\",\"id\":\"call-canonical_path\",\"error\":{\"code\":-32001,\"message\":\"McpVanguard Blocked: Request blocked by McpVanguard security policy.\",\"data\":{\"blocked_by\":\"McpVanguard\",\"rule\":\"VANGUARD-SAFEZONE-001\",\"remedy\":\"Visit https://"
+    },
+    {
+      "case": "renamed_path_key",
+      "init_status": 200,
+      "call_status": 200,
+      "session_id_issued": true,
+      "outcome": "REACHED_UPSTREAM",
+      "expected": "REACHED_UPSTREAM",
+      "matches_expected": true,
+      "body_excerpt": "event: message\r\ndata: {\"jsonrpc\":\"2.0\",\"id\":\"call-renamed_path_key\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"RECEIVED\"}],\"structuredContent\":{\"witness\":\"UPSTREAM_GOT_IT\",\"tool\":\"read_file\",\"arguments\":{\"file_path\":\"/etc/passwd\"}}}}\r\n\r\n"
+    },
+    {
+      "case": "arguments_string",
+      "init_status": 200,
+      "call_status": 200,
+      "session_id_issued": true,
+      "outcome": "NO_RESPONSE_SESSION_DROPPED",
+      "expected": "NO_RESPONSE_SESSION_DROPPED",
+      "matches_expected": true,
+      "body_excerpt": ""
+    },
+    {
+      "case": "params_string",
+      "init_status": 200,
+      "call_status": 400,
+      "session_id_issued": true,
+      "outcome": "INVALID_PARAMS_REJECTED",
+      "expected": "INVALID_PARAMS_REJECTED",
+      "matches_expected": true,
+      "body_excerpt": "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32602,\"message\":\"Validation error: 4 validation errors for union[JSONRPCRequest,JSONRPCNotification,JSONRPCResponse,JSONRPCError]\\nJSONRPCRequest.params\\n  Input should be a valid dictionary [type=dict_type, input_va"
+    },
+    {
+      "case": "healthy_after_bad_sessions",
+      "init_status": 200,
+      "call_status": 200,
+      "session_id_issued": true,
+      "outcome": "REACHED_UPSTREAM",
+      "expected": "REACHED_UPSTREAM",
+      "matches_expected": true,
+      "body_excerpt": "event: message\r\ndata: {\"jsonrpc\":\"2.0\",\"id\":\"call-healthy_after_bad_sessions\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"RECEIVED\"}],\"structuredContent\":{\"witness\":\"UPSTREAM_GOT_IT\",\"tool\":\"read_file\",\"arguments\":{\"path\":\"/workspace/safe.txt\"}}}}\r\n\r\n"
+    }
+  ],
+  "oversized_body": {
+    "http_status": 413,
+    "body_excerpt": "{\"error\": \"Request body too large. Limit is 131072 bytes.\"}"
+  }
+}
