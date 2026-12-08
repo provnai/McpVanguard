@@ -357,6 +357,16 @@ def load_example():
     return module
 
 
+def test_server_command_quoting_round_trips_with_host_parser():
+    module = load_example()
+    from core.cli import _split_server_command
+
+    arguments = [sys.executable, r"C:\fixture folder\filesystem relay.py",
+                 r"C:\fixture folder\npm\node.exe", r"C:\fixture folder\input"]
+
+    assert _split_server_command(module.format_server_command(arguments)) == arguments
+
+
 def test_missing_entry_fails_before_starting_process(monkeypatch, tmp_path):
     module = load_example()
     monkeypatch.setattr(module.sys, "argv", ["walkthrough", "--server-entry", str(tmp_path / "absent.js")])
@@ -479,6 +489,7 @@ def test_fixture_environment_does_not_inherit_credentials_or_runtime_overrides(m
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "fixture-secret")
     monkeypatch.setenv("PYTHONPATH", "attacker-module-path")
     monkeypatch.setenv("NODE_OPTIONS", "--require attacker-module")
+    monkeypatch.setenv("VANGUARD_ALLOW_UNSIGNED_RULE_FILES", "true")
 
     environment = module.fixture_environment(tmp_path)
 
@@ -486,9 +497,32 @@ def test_fixture_environment_does_not_inherit_credentials_or_runtime_overrides(m
     assert "AWS_ACCESS_KEY_ID" not in environment
     assert "PYTHONPATH" not in environment
     assert "NODE_OPTIONS" not in environment
+    assert "VANGUARD_ALLOW_UNSIGNED_RULE_FILES" not in environment
     assert environment["TEMP"] == str(tmp_path)
     assert environment["TMP"] == str(tmp_path)
     assert str(Path(module.sys.executable).parent) in environment["PATH"]
+
+
+def test_prepare_policy_bundle_copies_signed_resources_and_adds_safe_zones(monkeypatch, tmp_path):
+    module = load_example()
+    from core import signing
+
+    package = tmp_path / "package-rules"
+    package.mkdir()
+    vendor_files = {*signing.RULE_FILES, signing.RULE_MANIFEST, signing.RULE_SIGNATURE}
+    for index, filename in enumerate(sorted(vendor_files)):
+        (package / filename).write_bytes(f"fixture-{index}".encode("ascii"))
+    monkeypatch.setattr(module.importlib.resources, "files", lambda package_name: package)
+
+    policy = tmp_path / "policy"
+    policy.mkdir()
+    zones = [{"tool": "read_text_file", "allowed_prefixes": [str(tmp_path / "input")], "recursive": True}]
+    module.prepare_policy_bundle(policy, zones)
+
+    assert {path.name for path in policy.iterdir()} == vendor_files | {"safe_zones.yaml"}
+    for filename in vendor_files:
+        assert (policy / filename).read_bytes() == (package / filename).read_bytes()
+    assert json.loads((policy / "safe_zones.yaml").read_text(encoding="utf-8")) == zones
 
 
 def test_text_content_returns_only_text_blocks():
@@ -594,11 +628,11 @@ def test_python_lock_checks_every_locked_distribution(monkeypatch, tmp_path):
     module = load_example()
     lock = tmp_path / "requirements.lock"
     lock.write_text(
-        "mcp-vanguard==2.2.2\n"
+        "mcp-vanguard==2.2.3\n"
         "anyio==4.15.1\n",
         encoding="utf-8",
     )
-    installed = {"mcp-vanguard": "2.2.2", "anyio": "4.15.1"}
+    installed = {"mcp-vanguard": "2.2.3", "anyio": "4.15.1"}
     monkeypatch.setattr(module.importlib.metadata, "version", lambda name: installed[name])
 
     identity = module.python_lock_identity(lock)
@@ -615,10 +649,10 @@ def test_npm_lock_requires_exact_upstream_dependency(tmp_path):
     manifest = tmp_path / "package.json"
     lock = tmp_path / "package-lock.json"
     manifest.write_text(json.dumps({"dependencies": {
-        "@modelcontextprotocol/server-filesystem": "2.1.0"}}), encoding="utf-8")
+        "@modelcontextprotocol/server-filesystem": "2.4.2"}}), encoding="utf-8")
     lock.write_text(json.dumps({"packages": {
         "": {},
-        "node_modules/@modelcontextprotocol/server-filesystem": {"version": "2.1.0"},
+        "node_modules/@modelcontextprotocol/server-filesystem": {"version": "2.4.2"},
     }}), encoding="utf-8")
 
     identity = module.npm_lock_identity(lock)

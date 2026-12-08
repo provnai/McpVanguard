@@ -59,14 +59,17 @@ sandbox, network-egress control, or general prompt-injection test.
 
 ### Filesystem Evaluation Kit (Source Only)
 
-The separate [filesystem evaluation kit](docs/FILESYSTEM_WALKTHROUGH.md) compares
-native filesystem roots with gateway policy against the official server 2.1.0.
-It targets Windows, CPython 3.12.14, Node 24.22.1, npm 10.9.4, and McpVanguard 2.2.2.
-Its external stdio observations and synthetic fixture hashes do not instrument
-the official handler or prove arbitrary downstream non-effects. Windows junction
-and TOCTOU limitations remain. This source integration is not a runtime/PyPI
-release. It passed internal tests and clean-extraction runs on the documented
-Windows toolchains; it has not received an independent practitioner review.
+The [filesystem evaluation kit](docs/FILESYSTEM_WALKTHROUGH.md) compares native filesystem roots
+with gateway policy against official server 2.4.2. Its v1.1.0 target is Windows, CPython
+3.12.14, Node 24.22.1, npm 10.9.4, and McpVanguard 2.2.3. Download the complete [v1.1.0 kit
+release](https://github.com/provnai/McpVanguard/releases/tag/filesystem-evaluation-kit-v1.1.0).
+The maintainer wrapper passed under Windows PowerShell 5.1.26100.9818 and PowerShell 7.6.9, with
+66 focused kit regressions passing. Independent practitioner review remains pending. The source
+kit is separate from the runtime package. Its external stdio observations and synthetic fixture
+hashes do not instrument the official handler or prove arbitrary downstream non-effects; Windows
+junction and TOCTOU limitations remain.
+
+
 
 ## Use Cases
 

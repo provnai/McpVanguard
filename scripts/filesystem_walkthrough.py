@@ -3,6 +3,7 @@ import argparse
 from collections import deque
 import hashlib
 import importlib.metadata
+import importlib.resources
 import importlib.util
 import json
 import os
@@ -23,7 +24,7 @@ node = shutil.which("node")
 entry = None
 EXPECTED_PYTHON_VERSION = "3.12.14"
 EXPECTED_NODE_VERSION = "v24.22.1"
-EXPECTED_FILESYSTEM_VERSION = "2.1.0"
+EXPECTED_FILESYSTEM_VERSION = "2.4.2"
 
 
 def stop_owned_process(process):
@@ -86,8 +87,8 @@ def mcpvanguard_identity():
         )
 
     distribution = matches[0]
-    if distribution.version != "2.2.2":
-        raise RuntimeError(f"This unpublished walkthrough is pinned to mcp-vanguard==2.2.2; found {distribution.version}")
+    if distribution.version != "2.2.3":
+        raise RuntimeError(f"This filesystem evaluation kit is pinned to mcp-vanguard==2.2.3; found {distribution.version}")
     files = distribution.files
     if not files:
         raise RuntimeError("The installed mcp-vanguard distribution has no file manifest")
@@ -148,8 +149,8 @@ def python_lock_identity(lock_path):
             if name in locked:
                 raise RuntimeError(f"Duplicate Python package in lock file: {name}")
             locked[name] = match.group(2)
-    if not locked or locked.get("mcp-vanguard") != "2.2.2":
-        raise RuntimeError("Python lock must pin mcp-vanguard==2.2.2")
+    if not locked or locked.get("mcp-vanguard") != "2.2.3":
+        raise RuntimeError("Python lock must pin mcp-vanguard==2.2.3")
     for name, expected in locked.items():
         try:
             actual = importlib.metadata.version(name)
@@ -322,6 +323,22 @@ def verify_guarded_policy_events(audit_path):
     return mapped
 
 
+def prepare_policy_bundle(policy, safe_zones):
+    """Copy the package-signed vendor rules and add synthetic local Safe Zones."""
+    from core import signing
+
+    package_rules = importlib.resources.files("rules")
+    vendor_files = sorted((*signing.RULE_FILES, signing.RULE_MANIFEST, signing.RULE_SIGNATURE))
+    for filename in vendor_files:
+        source = package_rules.joinpath(filename)
+        if not source.is_file():
+            raise RuntimeError(f"Installed McpVanguard rule resource is missing: {filename}")
+        (policy / filename).write_bytes(source.read_bytes())
+    (policy / "safe_zones.yaml").write_text(
+        json.dumps(safe_zones, indent=2) + "\n", encoding="utf-8"
+    )
+
+
 def fixture_environment(root):
     system_root = os.environ.get("SystemRoot", r"C:\Windows")
     return {
@@ -339,6 +356,13 @@ def fixture_environment(root):
     }
 
 
+def format_server_command(arguments):
+    """Quote argv for McpVanguard's host-platform server-command parser."""
+    if os.name == "nt":
+        return subprocess.list2cmdline(arguments)
+    return shlex.join(arguments)
+
+
 def run(root, policy, mode):
     guarded = mode == "guarded"
     log = root / ("guarded-upstream.jsonl" if guarded else "raw-upstream.jsonl")
@@ -347,8 +371,8 @@ def run(root, policy, mode):
                 node, str(entry), *(str(path) for path in roots)]
     arguments = upstream
     if guarded:
-        # The gateway parses --server with shlex on every platform.
-        command = shlex.join(upstream)
+        # McpVanguard uses CommandLineToArgvW on Windows and shlex on POSIX.
+        command = format_server_command(upstream)
         arguments = [sys.executable, "-m", "core.cli", "start", "--profile", "balanced",
                      "--rules-dir", str(policy), "--server", command]
     environment = fixture_environment(root)
@@ -538,10 +562,10 @@ def main():
             (root / "input/no-write.txt").write_text("original fixture", encoding="utf-8")
             protected_before = sha256_file(root / "input/no-write.txt")
             policy = root / "policy"
-            (policy / "safe_zones.yaml").write_text(json.dumps([
+            prepare_policy_bundle(policy, [
                 {"tool": "read_text_file", "allowed_prefixes": [str(root / "input")], "recursive": True},
                 {"tool": "write_file", "allowed_prefixes": [str(root / "output")], "recursive": True},
-            ]), encoding="utf-8")
+            ])
             calls, log, audit_log = run(root, policy, mode)
             events = read_jsonl(log)
             expected_forwarded_ids = [2, 4] if mode == "guarded" else [2, 3, 4, 5]
@@ -607,6 +631,11 @@ def main():
                                       "platform": platform.platform(),
                                       "node": node_version},
                       "profiles": {"guarded": "balanced", "broad": None, "native": None},
+                      "policy_fixture": {
+                          "vendor_bundle": "signed manifest and signature copied verbatim from the installed package",
+                          "safe_zones": "synthetic operator-owned configuration",
+                          "unsigned_rule_override": False,
+                      },
                       "gateway_audit_correlation": "sequential_tool_call_order; audit schema has no JSON-RPC request ID",
                       "dependency_locks": lock_identity,
                       "cases": reports, "passed": True}, indent=2))
