@@ -9,23 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- Validate upstream JSON-RPC 2.0 envelopes before forwarding them; drop malformed object-shaped frames and close the affected proxy session.
-- Complete the allowlisted server-to-client request path: behavioral blocks and inspection failures are answered upstream and audited as BLOCK, pending correlations are bounded to 64, and duplicate in-flight IDs close the session without overwriting correlation state.
-- Remove `tests/deep_audit_verification.py`, which pytest excluded by filename and which mixed useful checks with stale, nonbehavioral, and global-state assertions. The BEH-002 block case now has collected coverage in `tests/test_behavioral.py`; related rate-limit, fail-closed, and homograph checks are covered by collected tests elsewhere.
-- Correct the historical security handoff review and document the known limitations in the Dec 8 public-main evidence packet.
-- Clarify routed-call scope and describe Safe Zones as request-level path checks that do not bind later upstream filesystem operations.
-- Make the Phase 7 risk-score assertion tolerant of small time-based recovery so it checks penalty arithmetic rather than scheduler timing.
+- Reject invalid UTF-8 agent frames and malformed JSON-RPC messages instead of forwarding them. Validate upstream JSON-RPC 2.0 envelopes and correlated client replies; audit malformed or uncorrelated messages and stop the affected pump when an upstream frame violates the envelope contract.
+- Keep upstream server-originated requests denied by default. In the legacy_stateful profile, forward only explicitly allowlisted methods for capabilities advertised by the client; block unsupported standalone requests in the stateless profile; run configured behavioral inspection before forwarding; cap pending correlations at 64; and close the session on duplicate in-flight IDs.
 
-### Filesystem Evaluation Kit (Source Only)
+### Documentation
 
-- Refresh the separate Windows kit as `filesystem-evaluation-kit-v1.1.0`, targeting published
-  McpVanguard 2.2.3 and official filesystem server 2.4.2.
-- Replace the previous 2.1.0 upstream pin after reviewing its public symlink-race advisory.
-- Focused kit regressions: 66 passed.
-- The disposable walkthrough completed with exit code 0 under Windows PowerShell 5.1.26100.9818
-  and PowerShell 7.6.9.
-- Independent practitioner validation remains pending; the kit guide distinguishes it from
-  maintainer-run checks.
+- Bound enforcement claims to selected fields on routed calls. Clarify that Safe Zones perform request-level checks but do not provide OS filesystem isolation, URL/IP checks do not enforce network egress, and fleet updates are not crash-atomic.
+
+### Known limitations
+
+- Explicitly allowed legacy server-originated requests have no per-request timeout. Up to 64 unanswered correlations can remain until a valid reply arrives or the proxy shuts down; server-originated notifications without IDs are dropped. See docs/SERVER_REQUEST_POLICY.md.
+- Response-shape checks do not determine whether a client root is appropriate to disclose or whether sampling output is safe; client consent and model-output safety remain outside this gateway guarantee.
+- This patch is not a production-readiness certification.
+
+## [filesystem-evaluation-kit-v1.1.0] - 2026-12-08 (separate source-only tag)
+
+### Evaluation kit
+
+- Refresh the Windows kit targeting published McpVanguard 2.2.3 and official filesystem server 2.4.2; replace the prior upstream 2.1.0 pin after reviewing its public symlink-race advisory.
+- The focused kit suite passed 66 tests and the disposable walkthrough completed on Windows PowerShell 5.1.26100.9818 and PowerShell 7.6.9.
+- Independent practitioner validation remains pending; the kit is separate from the runtime package.
 
 ## [2.2.3] - 2026-12-08 (Security and Policy Hardening)
 

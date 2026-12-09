@@ -1,6 +1,6 @@
 # McpVanguard — Current technology stack
 
-This describes the McpVanguard `2.2.3` source tree. [`pyproject.toml`](../pyproject.toml) is the canonical package metadata. `requirements.txt` mirrors the full deployment dependencies; it does not express the separate optional extras. Older notes that describe FastMCP or kernel-backed Safe Zones do not describe this implementation.
+This describes the McpVanguard `2.2.4` source tree. [`pyproject.toml`](../pyproject.toml) is the canonical package metadata. `requirements.txt` mirrors the full deployment dependencies; it does not express the separate optional extras. Older notes that describe FastMCP or kernel-backed Safe Zones do not describe this implementation.
 
 ## Runtime and core dependencies
 
