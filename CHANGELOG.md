@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.4] - 2026-12-09 (Security and Protocol Hardening)
+
 ### Security
 
 - Reject invalid UTF-8 agent frames and malformed JSON-RPC messages instead of forwarding them. Validate upstream JSON-RPC 2.0 envelopes and correlated client replies; audit malformed or uncorrelated messages and stop the affected pump when an upstream frame violates the envelope contract.
