@@ -2,9 +2,9 @@
 
 ## Overview
 
-McpVanguard is a **JSON-RPC security gateway** that intercepts communication between an AI agent and an MCP server. It sits in the middle of the stdio stream, inspects every tool call in real time, and applies a layered enforcement path before forwarding or blocking the request.
+McpVanguard is a **JSON-RPC security gateway** for MCP traffic routed through the proxy. It inspects configured tool calls and selected metadata before forwarding them to an upstream MCP server; traffic that bypasses the proxy is outside this boundary.
 
-**Product profiles:** `monitor` (audit-only discovery), `balanced` (default OSS/developer behavior), and `strict` (production-sensitive systems with full hardening).
+**Product profiles:** `monitor` (audit-oriented observation), `balanced` (default OSS/developer behavior), and `strict` (higher enforcement). Tune and validate any profile against the actual workflow before live use; `strict` is not a production-readiness guarantee.
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
@@ -110,9 +110,9 @@ Hard blocks (always fail-closed): `PRE-SIZE-001`, `PRE-DEPTH-001`, `PRE-NUM-001`
 McpVanguard's first layer of defense has evolved from pure regex matching to deterministic path-boundary checks plus static signatures.
 
 **1. Safe Zones (`safe_zones.yaml`)**
-Before inspecting payload strings, Vanguard intercepts configured path-based tool calls such as `read_file` or `write_file` and resolves the requested path against operator-defined prefixes.
+For routed MCP calls, Vanguard matches configured path-based tools and checks recognized path-like arguments against operator-defined prefixes.
 
-Safe zones are an application-layer perimeter. They are designed to stop common path traversal, symlink, and sensitive-path mistakes before upstream execution, but they should be deployed alongside normal OS, container, and cloud isolation controls. See [SAFE_ZONES.md](SAFE_ZONES.md) for tuning guidance.
+These request checks can reject common traversal and symlink-escape representations at inspection time. They do not bind the later filesystem operation performed by the upstream server, cover every way a tool can access files, or prevent filesystem changes between check and use. Deploy them with normal OS, container, and cloud isolation controls. See [SAFE_ZONES.md](SAFE_ZONES.md) for tuning guidance.
 
 `safe_zones.yaml` is operator-owned configuration and is intentionally editable; it is not covered by the vendor rule-bundle signature. McpVanguard logs this boundary when loading it. The detached manifest verifies the five vendor signature-rule files. The shipped strict overlay is outside that manifest and is checked against a pinned hash until a signed release covers it. These checks detect vendor-bundle drift; they do not protect local configuration from an administrator or a process with write access to the rules directory.
 
@@ -206,7 +206,7 @@ To detect precise data exfiltration, Vanguard calculates the Shannon Entropy of 
 
 **State storage:** In-memory `defaultdict(deque)` for single-node. Backed by **Redis** for persistent cluster-wide behavioral session history and analysis. Per-session budgets for tool-call rate, risky decisions, and blocked attempts are tracked per `(session_id, server_id)` as opt-in process-local circuit breakers. Atomic Redis/Lua budget counters remain a deferred hardening item for high-concurrency multi-replica deployments.
 
-BEH-004 is a cumulative session/server response budget, not a per-response maximum. A client that needs continued output after reaching the budget must start a new session or explicitly reset the behavioral session state. Upstream-originated MCP requests are denied by default; see [Server-originated MCP requests](SERVER_REQUEST_POLICY.md) for the explicit method allowlist and its limits.
+BEH-004 is a cumulative session/server response budget, not a per-response maximum. A client that needs continued output after reaching the budget must start a new session or explicitly reset the behavioral session state. Legacy stateful server-originated MCP requests are denied by default; see [Server-originated MCP requests](SERVER_REQUEST_POLICY.md) for the explicit method allowlist and its limits.
 
 Tool responses are checked for size and entropy patterns, but their text is not scanned for indirect prompt injection before it reaches the MCP client. Treat tool-returned text as untrusted input and apply prompt-injection handling in the client or agent. These response checks do not prove that returned content is safe to follow.
 

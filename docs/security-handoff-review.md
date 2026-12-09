@@ -1,5 +1,7 @@
 # McpVanguard security handoff review
 
+> Historical review: this document describes a separate pre-release candidate and its local test run. Its implementation status and results do not describe the current public main branch. Assess later revisions against their own source and CI evidence.
+
 Reviewed 8 December 2026 against the coworker’s CTO handoff and reproducers. The clean reference remains at `cf0ef72dacfde5c49f698480a0fa3bbe6ad5dc7b` (`v2.2.2`). Changes and tests are isolated on `codex/security-handoff-review`; the active ProvnAI tree was not edited.
 
 ## Decision

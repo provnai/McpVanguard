@@ -1,8 +1,9 @@
 """
-core/jail.py
-Task 1: Kernel-Level Jailing logic for Linux (openat2) and Windows (GetFinalPathNameByHandleW).
-Provides path validation against configured Safe Zones. It does not provide
-race-free containment of the operation performed later by an MCP server.
+Path validation against configured Safe Zones.
+
+Platform-specific code may canonicalize or inspect a requested path while
+evaluating a routed MCP call. It does not bind the later filesystem operation
+performed by the upstream server, so this is not race-free OS-level containment.
 """
 
 import os
@@ -77,9 +78,11 @@ def _block_windows_bypass_patterns(path: str) -> bool:
 
 def _get_final_path_windows(path: str) -> Optional[str]:
     """
-    Task 2: Use GetFinalPathNameByHandleW to resolve the true canonical path.
-    This resolves symlinks, 8.3 shortnames, and junction points at the OS level.
-    Uses FILE_FLAG_BACKUP_SEMANTICS so directories can be opened without side-effects.
+    Get the canonical path for the handle opened during this check.
+
+    Windows resolves symlinks, 8.3 short names, and junction points for this
+    handle. The handle is closed before the upstream server performs its later
+    operation, so this does not provide TOCTOU-safe containment.
     """
     try:
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -122,8 +125,11 @@ def _get_final_path_windows(path: str) -> Optional[str]:
 
 def check_path_jail(path: str, allowed_prefixes: List[str], recursive: bool = True) -> bool:
     """
-    Main entry point for jailing checks.
-    Uses kernel-level APIs to verify a path resides within allowed prefixes.
+    Check whether a supplied path falls within configured prefixes at inspection time.
+    Windows attempts handle-based canonicalization. Linux compares canonical
+    paths and uses openat2 resolution when available. This is a preflight
+    argument check, not a filesystem sandbox or a handle the upstream server
+    must use for its later operation.
     
     Args:
         path: The requested path to validate.
@@ -247,8 +253,9 @@ def _is_openat2_available() -> bool:
 
 def _check_path_jail_linux(path: str, root_prefix: Path) -> Optional[bool]:
     """
-    Task 1: Use openat2 with RESOLVE_BENEATH to strictly enforce the jail.
-    Returns True if the kernel allows the path resolution within the root.
+    Check whether openat2 resolves this relative path beneath the selected root.
+    The descriptor is used only for this check and is closed before the caller
+    forwards the request to the upstream server.
     Returns None if openat2 is unavailable and the caller should fall back to
     the already-computed user-space canonical check.
     """

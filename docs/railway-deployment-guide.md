@@ -26,7 +26,7 @@ You **must** set the following variables for McpVanguard to start successfully:
 |----------|-------------|
 | `MCP_SERVER_COMMAND` | The MCP server command Vanguard will wrap and protect. e.g. `npx @modelcontextprotocol/server-filesystem /app/data` |
 | `VANGUARD_API_KEY` | A long random secret key to protect your SSE endpoint. Clients must send this in the `X-Api-Key` header. Required for public `strict` deployments; placeholder or very short values are refused. |
-| `VANGUARD_PROFILE` | `balanced` | Set to `monitor` for audit-only discovery or `strict` for production-sensitive systems. |
+| `VANGUARD_PROFILE` | `balanced` | Set to `monitor` for audit-oriented observation or `strict` for higher enforcement after workflow-specific validation. |
 | `VANGUARD_MODE` | `enforce` | Optional lower-level mode. Set to `audit` for shadow-mode evaluation if you are not using the `monitor` profile. |
 | `VANGUARD_ALLOWED_SERVER_COMMANDS` | Optional comma-separated executable allowlist such as `npx,node,python`. When set, McpVanguard refuses to spawn any upstream command outside the allowlist. |
 
@@ -37,7 +37,7 @@ Railway services receive a public URL, so treat the gateway as hosted by default
 - use `balanced` while validating traffic and safe-zone tuning
 - set `VANGUARD_API_KEY` before exposing the service to real clients
 - set `VANGUARD_ALLOWED_SERVER_COMMANDS` when the Railway template should only ever launch approved upstream executables
-- switch to `strict` for production-sensitive systems only after auth, safe zones, and expected benign workflows have been validated
+- switch to `strict` for higher enforcement only after auth, Safe Zones, and expected benign workflows have been validated; `strict` is not a production-readiness guarantee
 - add `VANGUARD_ALLOWED_ORIGINS` when browser clients are expected; in `strict`, configured origins are required on incoming browser requests
 
 In `strict`, McpVanguard refuses to start on Railway's public bind path unless API-key auth or OAuth/JWKS auth is configured. Startup logs also include a hosted posture summary showing profile, bind scope, auth state, origin policy, claim policy, session binding, and Redis/shared-state status.

@@ -10,11 +10,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from core.auth import required_scope_for_tool
+from core import behavioral
 from core.cli import _split_server_command
 from core.fleet import FleetSyncWorker
 from core.management import _principal_has_admin
-from core.models import AuthPrincipal, InspectionResult, make_block_response
-from core.proxy import ProxyConfig, VanguardProxy
+from core.models import AuthPrincipal, InspectionResult, RuleMatch, make_block_response
+from core.proxy import MAX_PENDING_SERVER_REQUESTS, ProxyConfig, VanguardProxy
 from core.risk import EnforcementLevel, RiskEngine
 from core.rules_engine import RulesEngine
 from core.session import SessionState
@@ -301,6 +302,34 @@ async def test_server_originated_request_denied_by_default_and_replied_upstream(
 
 
 @pytest.mark.asyncio
+async def test_stateless_profile_closes_on_legacy_server_originated_request():
+    config = ProxyConfig()
+    config.behavioral_enabled = False
+    config.protocol_profile = "mcp_2026_07_28_stateless"
+    config.allowed_server_requests = ["roots/list"]
+    proxy = VanguardProxy(server_command=["dummy"], config=config)
+    proxy._client_capabilities = {"roots": {}}
+    proxy._write_to_agent = AsyncMock()
+    proxy._write_to_server = AsyncMock()
+    proxy._server_process = MagicMock()
+    proxy._server_process.stdout.readline = AsyncMock(side_effect=[
+        b'{"jsonrpc":"2.0","id":12,"method":"roots/list","params":{}}\n',
+        b"",
+    ])
+    audit_events = []
+    proxy._log_audit_event = lambda **event: audit_events.append(event)
+
+    await proxy._pump_server_to_agent()
+
+    assert proxy._server_process.stdout.readline.await_count == 1
+    proxy._write_to_agent.assert_not_awaited()
+    proxy._write_to_server.assert_not_awaited()
+    assert proxy._pending_server_request_methods == {}
+    assert audit_events[0]["action"] == "BLOCK"
+    assert "unsupported in the active MCP protocol profile" in audit_events[0]["blocked_reason"]
+
+
+@pytest.mark.asyncio
 async def test_allowlisted_server_originated_request_is_forwarded():
     config = ProxyConfig()
     config.behavioral_enabled = False
@@ -375,6 +404,361 @@ async def test_allowlisted_server_request_requires_correlated_valid_client_respo
 
 
 @pytest.mark.asyncio
+async def test_behavior_blocked_allowlisted_server_request_is_replied_upstream_and_never_pending():
+    config = ProxyConfig()
+    config.behavioral_enabled = True
+    config.allowed_server_requests = ["roots/list"]
+    proxy = VanguardProxy(server_command=["dummy"], config=config)
+    proxy._client_capabilities = {"roots": {}}
+    proxy._session = MagicMock(session_id="test-session")
+    proxy._write_to_agent = AsyncMock()
+    proxy._write_to_server = AsyncMock()
+    proxy._server_process = MagicMock()
+    proxy._server_process.stdout.readline = AsyncMock(side_effect=[
+        b'{"jsonrpc":"2.0","id":41,"method":"roots/list","params":{}}\n',
+        b"",
+    ])
+    audit_events = []
+    proxy._log_audit_event = lambda **event: audit_events.append(event)
+    blocked = InspectionResult.block(
+        "session response budget exceeded",
+        layer=3,
+        rule_matches=[RuleMatch(rule_id="BEH-004", severity="HIGH")],
+    )
+
+    async def inspect_before_decision(*args, **kwargs):
+        assert proxy._pending_server_request_methods == {}
+        assert proxy._stats["allowed"] == 0
+        assert audit_events == []
+        return blocked
+
+    with patch("core.proxy.behavioral.inspect_response", new=AsyncMock(side_effect=inspect_before_decision)):
+        await proxy._pump_server_to_agent()
+
+    proxy._write_to_agent.assert_not_awaited()
+    proxy._write_to_server.assert_awaited_once()
+    response = json.loads(proxy._write_to_server.await_args.args[0])
+    assert response["id"] == 41
+    assert response["error"]["code"] == -32601
+    assert proxy._pending_server_request_methods == {}
+    assert proxy._stats["allowed"] == 0
+    assert proxy._stats["blocked"] == 1
+    assert [(event["action"], event["rule_id"]) for event in audit_events] == [("BLOCK", "BEH-004")]
+
+
+@pytest.mark.asyncio
+async def test_allowlisted_server_request_consumes_cumulative_response_budget(monkeypatch):
+    monkeypatch.setattr(behavioral, "ENABLED", True)
+    monkeypatch.setattr(behavioral, "MAX_RESPONSE_BYTES", 1)
+    config = ProxyConfig()
+    config.behavioral_enabled = True
+    config.allowed_server_requests = ["roots/list"]
+    proxy = VanguardProxy(server_command=["dummy"], config=config, server_id="budget-server")
+    proxy._client_capabilities = {"roots": {}}
+    proxy._session = MagicMock(session_id="budget-session")
+    proxy._write_to_agent = AsyncMock()
+    proxy._write_to_server = AsyncMock()
+    proxy._server_process = MagicMock()
+    frame = b'{"jsonrpc":"2.0","id":45,"method":"roots/list","params":{}}\n'
+    proxy._server_process.stdout.readline = AsyncMock(side_effect=[frame, b""])
+    audit_events = []
+    proxy._log_audit_event = lambda **event: audit_events.append(event)
+
+    await proxy._pump_server_to_agent()
+
+    proxy._write_to_agent.assert_not_awaited()
+    proxy._write_to_server.assert_awaited_once()
+    response = json.loads(proxy._write_to_server.await_args.args[0])
+    assert response["id"] == 45
+    assert response["error"]["code"] == -32601
+    assert proxy._pending_server_request_methods == {}
+    assert proxy._stats["allowed"] == 0
+    assert proxy._stats["blocked"] == 1
+    assert audit_events[0]["action"] == "BLOCK"
+    assert audit_events[0]["rule_id"] == "BEH-004"
+    assert behavioral.get_state("budget-session", "budget-server").total_response_bytes == len(frame.decode("utf-8"))
+
+
+@pytest.mark.asyncio
+async def test_behavior_inspection_error_fails_closed_for_allowlisted_server_request():
+    config = ProxyConfig()
+    config.behavioral_enabled = True
+    config.allowed_server_requests = ["roots/list"]
+    proxy = VanguardProxy(server_command=["dummy"], config=config)
+    proxy._client_capabilities = {"roots": {}}
+    proxy._session = MagicMock(session_id="test-session")
+    proxy._write_to_agent = AsyncMock()
+    proxy._write_to_server = AsyncMock()
+    proxy._server_process = MagicMock()
+    proxy._server_process.stdout.readline = AsyncMock(side_effect=[
+        b'{"jsonrpc":"2.0","id":42,"method":"roots/list","params":{}}\n',
+        b"",
+    ])
+    audit_events = []
+    proxy._log_audit_event = lambda **event: audit_events.append(event)
+
+    async def fail_after_checking_order(*args, **kwargs):
+        assert proxy._pending_server_request_methods == {}
+        assert proxy._stats["allowed"] == 0
+        assert audit_events == []
+        raise RuntimeError("inspection failed")
+
+    with patch("core.proxy.behavioral.inspect_response", new=AsyncMock(side_effect=fail_after_checking_order)):
+        await proxy._pump_server_to_agent()
+
+    proxy._write_to_agent.assert_not_awaited()
+    response = json.loads(proxy._write_to_server.await_args.args[0])
+    assert response["id"] == 42
+    assert response["error"]["code"] == -32601
+    assert proxy._pending_server_request_methods == {}
+    assert proxy._stats["allowed"] == 0
+    assert proxy._stats["blocked"] == 1
+    assert audit_events[0]["rule_id"] == "VANGUARD-SERVER-REQUEST-INSPECTION-ERROR"
+
+
+@pytest.mark.asyncio
+async def test_server_request_pending_limit_rejects_without_growing_map():
+    config = ProxyConfig()
+    config.behavioral_enabled = False
+    config.allowed_server_requests = ["roots/list"]
+    proxy = VanguardProxy(server_command=["dummy"], config=config)
+    proxy._client_capabilities = {"roots": {}}
+    proxy._pending_server_request_methods = {
+        json.dumps(request_id): "roots/list"
+        for request_id in range(MAX_PENDING_SERVER_REQUESTS)
+    }
+    proxy._write_to_agent = AsyncMock()
+    proxy._write_to_server = AsyncMock()
+    proxy._server_process = MagicMock()
+    proxy._server_process.stdout.readline = AsyncMock(side_effect=[
+        b'{"jsonrpc":"2.0","id":77,"method":"roots/list","params":{}}\n',
+        b"",
+    ])
+    audit_events = []
+    proxy._log_audit_event = lambda **event: audit_events.append(event)
+
+    await proxy._pump_server_to_agent()
+
+    proxy._write_to_agent.assert_not_awaited()
+    response = json.loads(proxy._write_to_server.await_args.args[0])
+    assert response["id"] == 77
+    assert response["error"]["code"] == -32601
+    assert len(proxy._pending_server_request_methods) == MAX_PENDING_SERVER_REQUESTS
+    assert proxy._stats["blocked"] == 1
+    assert audit_events[0]["rule_id"] == "VANGUARD-SERVER-REQUEST-PENDING-LIMIT"
+
+
+@pytest.mark.asyncio
+async def test_proxy_shutdown_clears_server_request_correlations():
+    proxy = VanguardProxy(server_command=["dummy"], config=ProxyConfig())
+    proxy._pending_server_request_methods = {json.dumps(81): "roots/list"}
+
+    await proxy._shutdown()
+
+    assert proxy._pending_server_request_methods == {}
+
+
+@pytest.mark.asyncio
+async def test_duplicate_in_flight_server_request_id_closes_pump_without_overwriting_correlation():
+    config = ProxyConfig()
+    config.behavioral_enabled = False
+    config.allowed_server_requests = ["roots/list", "sampling/createMessage"]
+    proxy = VanguardProxy(server_command=["dummy"], config=config)
+    proxy._client_capabilities = {"roots": {}, "sampling": {}}
+    proxy._write_to_agent = AsyncMock()
+    proxy._write_to_server = AsyncMock()
+    proxy._server_process = MagicMock()
+    proxy._server_process.stdout.readline = AsyncMock(side_effect=[
+        b'{"jsonrpc":"2.0","id":43,"method":"roots/list","params":{}}\n',
+        b'{"jsonrpc":"2.0","id":43,"method":"sampling/createMessage","params":{}}\n',
+        b'{"jsonrpc":"2.0","id":44,"method":"roots/list","params":{}}\n',
+    ])
+    audit_events = []
+    proxy._log_audit_event = lambda **event: audit_events.append(event)
+
+    await proxy._pump_server_to_agent()
+
+    assert proxy._server_process.stdout.readline.await_count == 2
+    proxy._write_to_agent.assert_awaited_once()
+    proxy._write_to_server.assert_not_awaited()
+    assert proxy._pending_server_request_methods == {json.dumps(43): "roots/list"}
+    assert proxy._stats["allowed"] == 1
+    assert proxy._stats["blocked"] == 1
+    assert audit_events[-1]["rule_id"] == "VANGUARD-SERVER-REQUEST-DUPLICATE-ID"
+
+
+@pytest.mark.asyncio
+async def test_server_request_replies_can_arrive_out_of_order():
+    config = ProxyConfig()
+    config.behavioral_enabled = False
+    config.allowed_server_requests = ["roots/list", "sampling/createMessage"]
+    proxy = VanguardProxy(server_command=["dummy"], config=config)
+    proxy._client_capabilities = {"roots": {}, "sampling": {}}
+    proxy._write_to_agent = AsyncMock()
+    proxy._write_to_server = AsyncMock()
+    proxy._server_process = MagicMock()
+    proxy._server_process.stdout.readline = AsyncMock(side_effect=[
+        b'{"jsonrpc":"2.0","id":51,"method":"roots/list","params":{}}\n',
+        b'{"jsonrpc":"2.0","id":52,"method":"sampling/createMessage","params":{}}\n',
+        b"",
+    ])
+    await proxy._pump_server_to_agent()
+
+    proxy.agent_reader = MagicMock()
+    proxy.agent_reader.readline = AsyncMock(side_effect=[
+        b'{"jsonrpc":"2.0","id":52,"result":{}}\n',
+        b'{"jsonrpc":"2.0","id":51,"result":{"roots":[]}}\n',
+        b"",
+    ])
+    await proxy._pump_agent_to_server()
+
+    assert proxy._write_to_server.await_count == 2
+    assert [json.loads(call.args[0])["id"] for call in proxy._write_to_server.await_args_list] == [52, 51]
+    assert proxy._pending_server_request_methods == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("frame", [
+    b'{"jsonrpc":"1.0","id":1,"result":{}}\n',
+    b'{"id":1,"result":{}}\n',
+    b'{"jsonrpc":"2.0","id":1,"method":"roots/list","params":{},"result":{}}\n',
+    b'{"jsonrpc":"2.0","id":1,"result":{},"error":{"code":-1,"message":"bad"}}\n',
+    b'{"jsonrpc":"2.0","result":{}}\n',
+    b'{"jsonrpc":"2.0","id":1,"error":"bad"}\n',
+    b'{"jsonrpc":"2.0","id":1,"error":{"code":"bad","message":"error"}}\n',
+    b'{"jsonrpc":"2.0","id":1,"error":{"code":true,"message":"error"}}\n',
+    b'{"jsonrpc":"2.0","id":1,"error":{"code":-1,"message":1}}\n',
+    b'{"jsonrpc":"2.0","id":true,"method":"roots/list","params":{}}\n',
+    b'{"jsonrpc":"2.0","id":null,"method":"roots/list","params":{}}\n',
+    b'{"jsonrpc":"2.0","id":1.5,"method":"roots/list","params":{}}\n',
+    b'{"jsonrpc":"2.0","id":null,"result":{}}\n',
+    b'{"jsonrpc":"2.0","id":1,"method":"","params":{}}\n',
+    b'{"jsonrpc":"2.0","id":1,"method":"roots/list","params":null}\n',
+    b'{"jsonrpc":"2.0","id":1,"method":"roots/list","params":[]}\n',
+    b'{"jsonrpc":"2.0","jsonrpc":"1.0","id":1,"result":{}}\n',
+    b'{"jsonrpc":"2.0","id":1,"result":{"value":1,"value":2}}\n',
+    b'{"jsonrpc":"2.0","id":1,"result":{"value":NaN}}\n',
+    b'{"jsonrpc":"2.0","id":1,"result":{"value":Infinity}}\n',
+    b'{"jsonrpc":"2.0","id":1,"result":{"value":-Infinity}}\n',
+    b'{"jsonrpc":"2.0","id":1,"result":{"value":1e999}}\n',
+    b'{"jsonrpc":"2.0","id":1,"result":{"value":-1e999}}\n',
+    b'{"jsonrpc":"2.0","id":1,"result":"\xff"}\n',
+])
+async def test_invalid_object_shaped_upstream_jsonrpc_envelopes_close_pump(frame):
+    config = ProxyConfig()
+    config.behavioral_enabled = False
+    proxy = VanguardProxy(server_command=["dummy"], config=config)
+    proxy._write_to_agent = AsyncMock()
+    proxy._server_process = MagicMock()
+    proxy._server_process.stdout.readline = AsyncMock(side_effect=[
+        frame,
+        b'{"jsonrpc":"2.0","id":1,"result":{}}\n',
+    ])
+    audit_events = []
+    proxy._log_audit_event = lambda **event: audit_events.append(event)
+
+    await proxy._pump_server_to_agent()
+
+    assert proxy._server_process.stdout.readline.await_count == 1
+    proxy._write_to_agent.assert_not_awaited()
+    assert audit_events[0]["action"] == "BLOCK"
+    assert audit_events[0]["rule_id"] in {
+        "VANGUARD-UPSTREAM-INVALID-JSON",
+        "VANGUARD-UPSTREAM-INVALID-ENVELOPE",
+    }
+
+
+@pytest.mark.asyncio
+async def test_upstream_mcp_response_with_scalar_result_is_rejected():
+    config = ProxyConfig()
+    config.behavioral_enabled = False
+    proxy = VanguardProxy(server_command=["dummy"], config=config)
+    proxy._write_to_agent = AsyncMock()
+    proxy._server_process = MagicMock()
+    frame = b'{"jsonrpc":"2.0","id":61,"result":"ok"}\n'
+    proxy._server_process.stdout.readline = AsyncMock(side_effect=[frame, b""])
+    audit_events = []
+    proxy._log_audit_event = lambda **event: audit_events.append(event)
+
+    await proxy._pump_server_to_agent()
+
+    proxy._write_to_agent.assert_not_awaited()
+    assert audit_events[0]["action"] == "BLOCK"
+    assert audit_events[0]["rule_id"] == "VANGUARD-UPSTREAM-INVALID-ENVELOPE"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("result_type", "expected_rule"),
+    [
+        ("input_required", "VANGUARD-MCP-MRTR-UNSUPPORTED"),
+        ("future_extension", "VANGUARD-MCP-RESULT-TYPE-UNSUPPORTED"),
+        (None, "VANGUARD-MCP-RESULT-TYPE-UNSUPPORTED"),
+        (7, "VANGUARD-MCP-RESULT-TYPE-UNSUPPORTED"),
+        (["complete"], "VANGUARD-MCP-RESULT-TYPE-UNSUPPORTED"),
+    ],
+)
+async def test_stateless_upstream_result_type_fails_closed(result_type, expected_rule):
+    config = ProxyConfig()
+    config.protocol_profile = "mcp_2026_07_28_stateless"
+    config.behavioral_enabled = False
+    proxy = VanguardProxy(server_command=["dummy"], config=config)
+    proxy._pending_methods = {"88": "tools/call"}
+    proxy._write_to_agent = AsyncMock()
+    proxy._server_process = MagicMock()
+    frame = json.dumps({
+        "jsonrpc": "2.0",
+        "id": 88,
+        "result": {"resultType": result_type, "content": []},
+    }).encode("utf-8") + b"\n"
+    proxy._server_process.stdout.readline = AsyncMock(side_effect=[frame, b""])
+    audit_events = []
+    proxy._log_audit_event = lambda **event: audit_events.append(event)
+
+    await proxy._pump_server_to_agent()
+
+    proxy._write_to_agent.assert_awaited_once()
+    blocked = json.loads(proxy._write_to_agent.await_args.args[0])
+    assert blocked["id"] == 88
+    assert blocked["error"]["data"]["rule"] == expected_rule
+    assert proxy._pending_methods == {}
+    assert audit_events[0]["action"] == "BLOCK"
+    assert audit_events[0]["rule_id"] == expected_rule
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "result_payload",
+    [
+        {"content": []},
+        {"resultType": "complete", "content": []},
+    ],
+)
+async def test_stateless_upstream_complete_result_type_is_forwarded(result_payload):
+    config = ProxyConfig()
+    config.protocol_profile = "mcp_2026_07_28_stateless"
+    config.behavioral_enabled = False
+    proxy = VanguardProxy(server_command=["dummy"], config=config)
+    proxy._pending_methods = {"89": "tools/call"}
+    proxy._write_to_agent = AsyncMock()
+    proxy._server_process = MagicMock()
+    frame = json.dumps({
+        "jsonrpc": "2.0",
+        "id": 89,
+        "result": result_payload,
+    }).encode("utf-8") + b"\n"
+    proxy._server_process.stdout.readline = AsyncMock(side_effect=[frame, b""])
+
+    await proxy._pump_server_to_agent()
+
+    proxy._write_to_agent.assert_awaited_once()
+    forwarded = json.loads(proxy._write_to_agent.await_args.args[0])
+    assert forwarded["id"] == 89
+    assert forwarded["result"]["resultType"] == "complete"
+    assert proxy._pending_methods == {}
+
+
+@pytest.mark.asyncio
 async def test_uncorrelated_client_jsonrpc_response_is_dropped():
     config = ProxyConfig()
     config.semantic_enabled = False
@@ -390,6 +774,88 @@ async def test_uncorrelated_client_jsonrpc_response_is_dropped():
     await proxy._pump_agent_to_server()
 
     proxy._write_to_server.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("frame", [
+    b'{"id":99,"result":{"roots":[]}}\n',
+    b'{"jsonrpc":"1.0","id":99,"result":{"roots":[]}}\n',
+    b'{"jsonrpc":"2.0","id":99,"result":{},"error":{"code":-1,"message":"bad"}}\n',
+    b'{"jsonrpc":"2.0","id":99,"error":{"message":"bad"}}\n',
+    b'{"jsonrpc":"2.0","id":99,"error":{"code":-1,"message":1}}\n',
+    b'{"jsonrpc":"2.0","id":99,"method":"tools/list","params":{},"result":{}}\n',
+    b'{"jsonrpc":"2.0","id":99,"method":7,"result":{}}\n',
+])
+async def test_malformed_correlated_client_response_is_rejected(frame):
+    config = ProxyConfig()
+    config.behavioral_enabled = False
+    proxy = VanguardProxy(server_command=["dummy"], config=config)
+    proxy._pending_server_request_methods = {json.dumps(99): "roots/list"}
+    proxy._write_to_server = AsyncMock()
+    proxy.agent_reader = MagicMock()
+    proxy.agent_reader.readline = AsyncMock(side_effect=[frame, b""])
+    audit_events = []
+    proxy._log_audit_event = lambda **event: audit_events.append(event)
+
+    await proxy._pump_agent_to_server()
+
+    proxy._write_to_server.assert_awaited_once()
+    forwarded = json.loads(proxy._write_to_server.await_args.args[0])
+    assert forwarded["id"] == 99
+    assert forwarded["error"]["code"] == -32602
+    assert proxy._pending_server_request_methods == {}
+    assert audit_events[0]["action"] == "BLOCK"
+    assert audit_events[0]["rule_id"] == "VANGUARD-SERVER-RESPONSE-DENIED"
+
+
+@pytest.mark.asyncio
+async def test_invalid_utf8_client_frame_is_rejected_before_json_parsing():
+    config = ProxyConfig()
+    config.behavioral_enabled = False
+    proxy = VanguardProxy(server_command=["dummy"], config=config)
+    proxy._write_to_agent = AsyncMock()
+    proxy._write_to_server = AsyncMock()
+    proxy.agent_reader = MagicMock()
+    proxy.agent_reader.readline = AsyncMock(side_effect=[
+        b'{"jsonrpc":"2.0","id":101,"method":"tools/call","params":{"name":"read_file","arguments":{"path":"\xff"}}}\n',
+        b"",
+    ])
+    audit_events = []
+    proxy._log_audit_event = lambda **event: audit_events.append(event)
+
+    await proxy._pump_agent_to_server()
+
+    proxy._write_to_server.assert_not_awaited()
+    proxy._write_to_agent.assert_awaited_once()
+    parse_error = json.loads(proxy._write_to_agent.await_args.args[0])
+    assert parse_error["error"]["code"] == -32700
+    assert proxy._stats["blocked"] == 1
+    assert audit_events[0]["rule_id"] == "VANGUARD-AGENT-INVALID-UTF8"
+
+
+@pytest.mark.asyncio
+async def test_duplicate_key_client_response_is_rejected_and_audited():
+    config = ProxyConfig()
+    config.behavioral_enabled = False
+    proxy = VanguardProxy(server_command=["dummy"], config=config)
+    proxy._pending_server_request_methods = {json.dumps(100): "roots/list"}
+    proxy._write_to_agent = AsyncMock()
+    proxy._write_to_server = AsyncMock()
+    proxy.agent_reader = MagicMock()
+    proxy.agent_reader.readline = AsyncMock(side_effect=[
+        b'{"jsonrpc":"2.0","jsonrpc":"2.0","id":100,"result":{"roots":[]}}\n',
+        b"",
+    ])
+    audit_events = []
+    proxy._log_audit_event = lambda **event: audit_events.append(event)
+
+    await proxy._pump_agent_to_server()
+
+    proxy._write_to_server.assert_not_awaited()
+    proxy._write_to_agent.assert_awaited_once()
+    assert proxy._pending_server_request_methods == {json.dumps(100): "roots/list"}
+    assert proxy._stats["blocked"] == 1
+    assert audit_events[0]["rule_id"] == "VANGUARD-AGENT-INVALID-JSON"
 
 
 @pytest.mark.asyncio

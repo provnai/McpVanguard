@@ -2,9 +2,9 @@
 
 Security gateway for MCP agents and tool servers.
 
-McpVanguard sits between an AI agent and an MCP server, normalizes and inspects tool traffic in real time, and enforces a layered policy before sensitive calls reach the underlying tool. It runs locally in front of stdio servers or as a hosted gateway over SSE and Streamable HTTP.
+McpVanguard applies policy to MCP tool calls routed through it. It normalizes and inspects selected calls and metadata before forwarding them to an upstream MCP server. It can wrap a local stdio server or run as a hosted gateway over SSE and Streamable HTTP.
 
-**Product profiles** — `monitor`, `balanced`, `strict` — let you adopt incrementally: start with audit-only discovery, move to balanced enforcement, then enable strict hardening for production-sensitive systems.
+**Product profiles** — `monitor`, `balanced`, `strict` — let you adopt incrementally: start in monitor mode, review decisions and tune the configuration, then increase enforcement. `strict` is a higher-enforcement profile that needs validation against the actual workflow before live use; it is not a production-readiness guarantee.
 
 Existing MCP servers do not need to be rewritten.
 
@@ -20,10 +20,10 @@ Existing MCP servers do not need to be rewritten.
 
 MCP workflows are powerful, but once tools touch files, shells, or networks, guardrails matter.
 
-McpVanguard adds a runtime enforcement boundary so you can:
+McpVanguard adds a runtime policy boundary around calls that pass through it so you can:
 
 - keep normal tool traffic flowing
-- block unsafe calls before execution
+- block routed calls that match configured policy before upstream execution
 - inspect and debug policy decisions with audit logs
 - adopt incrementally without rewriting existing MCP servers
 
@@ -31,12 +31,12 @@ McpVanguard adds a runtime enforcement boundary so you can:
 
 McpVanguard is for developers and platform teams who want explicit policy enforcement around MCP workflows.
 
-- inspect MCP tool calls before execution
-- block calls matching configured filesystem, command, and URL-risk rules
+- inspect MCP tool calls routed through the gateway before upstream execution
+- block calls matching configured filesystem-path, command, and URL/IP rules in covered arguments
 - enforce auth, role, and scope requirements for sensitive tools
-- inspect selected tool metadata and response content against configured policies
+- inspect selected tool metadata and apply configured response-size and entropy checks; arbitrary tool-output text is not scanned for prompt injection
 - track repeated suspicious behavior over time
-- emit audit and telemetry signals for blocked, warned, and allowed traffic
+- emit structured audit and telemetry signals for routed decisions
 
 ## Quick Verification Scenario
 
@@ -44,8 +44,8 @@ Use one raw path and one guarded path against the same MCP server.
 
 - safe file read passes in both paths
 - path traversal attempt is blocked in the guarded path
-- risky network request is blocked in the guarded path
-- metadata poisoning attempts are filtered or blocked before model exposure
+- a configured URL-risk argument is blocked in the guarded path
+- configured metadata-risk indicators can be filtered or blocked before model exposure
 
 This gives you a fast signal that policy is active and enforcement behaves as expected.
 
@@ -105,7 +105,7 @@ Wrap a local stdio MCP server:
 # Balanced profile (default OSS/developer behavior)
 vanguard start --profile balanced --server "npx @modelcontextprotocol/server-filesystem ."
 
-# Strict profile (production hardening)
+# Strict profile (higher enforcement; validate against the workflow before live use)
 vanguard start --profile strict --server "npx @modelcontextprotocol/server-filesystem ."
 ```
 
@@ -122,7 +122,7 @@ Hosted deployments can also enable opt-in per-session budgets for tool-call rate
 
 If you operate a hosted template or shared gateway, set `VANGUARD_ALLOWED_SERVER_COMMANDS` to restrict which upstream MCP server executables McpVanguard may spawn.
 
-For private-network MCP servers reached through Anthropic MCP tunnels, the recommended placement is tunnel -> McpVanguard -> private MCP server. Tunnels reduce network exposure. McpVanguard enforces the execution boundary.
+For private-network MCP servers reached through Anthropic MCP tunnels, the recommended placement is tunnel -> McpVanguard -> private MCP server. Tunnels reduce network exposure. McpVanguard applies configured policy to MCP calls routed through it before forwarding them to the private server; it does not provide OS isolation or network-egress enforcement.
 
 McpVanguard provides a documented MCP 2026-07-28 compatibility baseline in the `2.2.x` line. The baseline includes an opt-in stateless transport profile, additive `Mcp-Method` / `Mcp-Name` consistency checks, and explicit `_meta` inspection coverage. It is not a claim of full Tasks, MCP Apps, subscriptions, MRTR, or final-spec conformance. See [docs/MCP_2026_07_28_RC_COMPATIBILITY.md](docs/MCP_2026_07_28_RC_COMPATIBILITY.md).
 
@@ -166,9 +166,9 @@ McpVanguard uses five core inspection layers, `L0` through `L3` plus `L1.5`, wit
 
 The five core inspection layers are `L0`, `L1`, `L1.5`, `L2`, and `L3`. Auth policy and the final policy composer sit around that core path.
 
-If a request is blocked, the agent receives a standard JSON-RPC error and the upstream server never sees the call. The audit log records the primary reason and all supporting findings.
+When an agent-originated tool call is blocked, the agent receives a JSON-RPC policy error and the upstream server does not receive that call. In the `legacy_stateful` profile, a blocked server-originated request is answered to its upstream server and is not forwarded to the client. Standalone server-originated requests are unsupported in the `mcp_2026_07_28_stateless` profile and close the proxy pump. See [the server-request policy and limits](docs/SERVER_REQUEST_POLICY.md). The audit log records the primary reason and supporting findings.
 
-Safe zones are deterministic path-boundary checks, not a substitute for OS sandboxing or container isolation. They inspect standard and common custom path-like argument names recursively, but production deployments should still tune `rules/safe_zones.yaml` for the actual schemas and directories your MCP tools are allowed to touch. See [docs/SAFE_ZONES.md](docs/SAFE_ZONES.md).
+Safe Zones apply deterministic path checks to recognized standard and common custom path-like arguments recursively. They are request-level controls, not a substitute for OS sandboxing or container isolation, and do not bind the filesystem operation the upstream server performs later. Tune rules/safe_zones.yaml for the actual tool schemas and directories. See [docs/SAFE_ZONES.md](docs/SAFE_ZONES.md).
 
 For operator triage, JSON audit logs include SIEM-friendly decision fields and structured `policy_explanation` data with the primary layer, rule family, profile effect, upstream-call status, and tuning hint. See [docs/BLOCK_DECISIONS.md](docs/BLOCK_DECISIONS.md).
 

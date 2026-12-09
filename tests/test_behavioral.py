@@ -59,6 +59,29 @@ async def test_directory_enumeration_warning():
     assert res.layer_triggered == 3
     assert "BEH-002" in res.rule_matches[0].rule_id
 
+
+@pytest.mark.asyncio
+async def test_directory_enumeration_blocks_when_configured(monkeypatch):
+    monkeypatch.setattr(behavioral, "VANGUARD_BLOCK_ENUMERATION", True)
+    session_id = "test-session-enumeration-block"
+
+    for _ in range(behavioral.MAX_LIST_DIR_PER_5S):
+        result = await behavioral.inspect_request(session_id, {
+            "method": "tools/call",
+            "params": {"name": "list_directory", "arguments": {"path": "/"}},
+        })
+        assert result is None
+
+    result = await behavioral.inspect_request(session_id, {
+        "method": "tools/call",
+        "params": {"name": "list_directory", "arguments": {"path": "/var"}},
+    })
+
+    assert result is not None
+    assert result.action == "BLOCK"
+    assert result.layer_triggered == 3
+    assert result.rule_matches[0].rule_id == "BEH-002"
+
 @pytest.mark.asyncio
 async def test_write_after_sensitive_read():
     session_id = "test-session-3"

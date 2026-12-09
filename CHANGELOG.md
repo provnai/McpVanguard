@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Validate upstream JSON-RPC 2.0 envelopes before forwarding them; drop malformed object-shaped frames and close the affected proxy session.
+- Complete the allowlisted server-to-client request path: behavioral blocks and inspection failures are answered upstream and audited as BLOCK, pending correlations are bounded to 64, and duplicate in-flight IDs close the session without overwriting correlation state.
+- Remove `tests/deep_audit_verification.py`, which pytest excluded by filename and which mixed useful checks with stale, nonbehavioral, and global-state assertions. The BEH-002 block case now has collected coverage in `tests/test_behavioral.py`; related rate-limit, fail-closed, and homograph checks are covered by collected tests elsewhere.
+- Correct the historical security handoff review and document the known limitations in the Dec 8 public-main evidence packet.
+- Clarify routed-call scope and describe Safe Zones as request-level path checks that do not bind later upstream filesystem operations.
+- Make the Phase 7 risk-score assertion tolerant of small time-based recovery so it checks penalty arithmetic rather than scheduler timing.
+
 ### Filesystem Evaluation Kit (Source Only)
 
 - Refresh the separate Windows kit as `filesystem-evaluation-kit-v1.1.0`, targeting published

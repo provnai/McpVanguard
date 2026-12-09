@@ -1,8 +1,8 @@
 # Safe Zones
 
-Safe Zones are McpVanguard's deterministic filesystem perimeter. They define which path prefixes specific MCP tools may access. If a filesystem-related tool tries to read, write, or list outside its configured prefixes, McpVanguard blocks the request before the upstream MCP server sees it.
+Safe Zones apply configured path-policy checks to recognized path-like arguments in routed MCP tool calls. When an inspected argument falls outside its tool's configured prefixes, McpVanguard blocks that call before forwarding it.
 
-This is intentionally strict. Safe Zones are often the strongest practical control in front of filesystem MCP servers, but they must be tuned for the deployment.
+Safe Zones do not confine the upstream process or cover every way a tool can access files. The filesystem may also change between inspection and use. Treat them as a useful request-level control and tune them for the deployment; use OS or container isolation where stronger containment is needed.
 
 ## Default Example
 
@@ -38,7 +38,7 @@ These paths are examples, not universal defaults for every project. If your MCP 
 3. Use separate read and write prefixes when possible.
 4. Keep write access narrower than read access.
 5. Move to `balanced` only after normal workflows are represented in the safe-zone file.
-6. Use `strict` for production-sensitive deployments after Redis and semantic settings are intentional.
+6. Consider `strict` only after Redis and semantic settings are intentional and expected workflows have been validated. It is a higher-enforcement profile, not a production-readiness guarantee.
 
 ## Common Patterns
 
@@ -99,4 +99,4 @@ Hosted single-purpose tool:
 
 ## Release Claim Guidance
 
-Safe Zones should be described as configurable filesystem perimeter enforcement. Do not describe them as a complete sandbox for all tool behavior. They constrain path-bearing MCP calls; they do not replace operating-system sandboxing, container hardening, network egress policy, or least-privilege credentials.
+Safe Zones should be described as request-level path-policy checks for configured filesystem arguments. Do not describe them as a complete sandbox for all tool behavior. They constrain path-bearing MCP calls; they do not replace operating-system sandboxing, container hardening, network-egress policy, or least-privilege credentials.
