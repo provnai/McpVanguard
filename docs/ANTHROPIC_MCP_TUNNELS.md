@@ -16,7 +16,7 @@ Claude / Anthropic
 The short version:
 
 ```text
-Tunnels reduce network exposure. McpVanguard enforces the execution boundary.
+Tunnels reduce network exposure. McpVanguard applies configured policy to MCP calls routed through it before forwarding them to the upstream server.
 ```
 
 ## Why Use Both
@@ -142,4 +142,4 @@ See [BLOCK_DECISIONS.md](BLOCK_DECISIONS.md) for interpreting block decisions an
 
 This guide does not claim that McpVanguard replaces tunnel security, upstream OAuth, private-network controls, OS sandboxing, or container isolation.
 
-It also does not claim that tunnels provide runtime tool-call safety. Tunnels reduce exposure. McpVanguard enforces the execution boundary.
+It also does not claim that tunnels provide runtime tool-call policy. Tunnels reduce exposure; McpVanguard can enforce configured rules only for calls routed through its proxy. OS isolation and network-egress enforcement remain deployment controls.

@@ -41,7 +41,9 @@ def test_risk_score_calculation(risk_engine):
 
     # Penalty: SBOM mismatch (-15) -> Score 10 (triggers BLOCK as score <= 10.0)
     risk_engine.record_event(sid, srv, "SBOM_MISMATCH")
-    assert risk_engine.get_score(sid, srv) == 10.0
+    # A small amount of wall-clock recovery can occur before this read; the
+    # assertion is about the four event penalties, not scheduler timing.
+    assert risk_engine.get_score(sid, srv) == pytest.approx(10.0, abs=0.001)
     assert risk_engine.get_enforcement(sid, srv) == EnforcementLevel.BLOCK
 
     # One more hit to confirm deep block

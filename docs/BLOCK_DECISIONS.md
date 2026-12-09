@@ -1,6 +1,6 @@
 # How To Read McpVanguard Block Decisions
 
-McpVanguard blocks at the MCP execution boundary: after an agent proposes a tool call and before the upstream MCP server executes it.
+For an MCP tool call routed through McpVanguard, a `BLOCK` means the gateway withheld that request from the upstream server under the active policy profile. It does not mean the underlying process, other traffic, or every possible tool effect is sandboxed.
 
 A block means "this request violates the active policy profile." It does not always mean "the user or agent is malicious." Legitimate admin, security research, incident-response, migration, and diagnostics workflows can look risky until safe zones, profiles, and thresholds are tuned for the deployment.
 
@@ -87,7 +87,7 @@ Use profiles as a rollout ladder:
 |---|---|---|
 | Discovery | `monitor` | Log would-block traffic without stopping workflows. |
 | Tuning | `balanced` | Enforce high-confidence threats while finding false positives. |
-| Production-sensitive | `strict` | Enforce full hardening after safe zones, auth, and expected benign workflows are validated. |
+| Higher enforcement | `strict` | Use only after Safe Zones, auth, and expected benign workflows have been validated; this profile is not a production-readiness guarantee. |
 
 For hosted deployments, always configure transport auth before using public/non-loopback binds. In `strict`, public binds fail closed unless API-key auth or OAuth/JWKS auth is configured.
 

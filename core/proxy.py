@@ -13,6 +13,7 @@ import asyncio
 import json
 import logging
 import logging.handlers
+import math
 import os
 import sys
 import time
@@ -55,6 +56,7 @@ from core.risk import RiskEngine, EnforcementLevel
 from core.policy import compose_verdict, maybe_deliver_review, PolicyAction
 from core.tool_capabilities import capability_values, infer_tool_capabilities
 from core.protocol_compat import (
+    ProtocolProfile,
     extract_stateless_trace_context,
     normalize_stateless_result_response,
 )
@@ -63,6 +65,44 @@ from core.auth import required_scope_for_tool
 from core.normalization import normalize_tool_name
 
 logger = logging.getLogger(__name__)
+
+# Bound the number of outstanding requests an upstream MCP server can ask the
+# client to service. These are stored until the client returns a correlated
+# JSON-RPC response.
+MAX_PENDING_SERVER_REQUESTS = 64
+
+
+def _reject_json_constant(value: str) -> None:
+    """Reject non-standard JSON constants accepted by Python's permissive parser."""
+    raise ValueError(f"Invalid JSON constant: {value}")
+
+
+def _parse_finite_json_float(value: str) -> float:
+    """Reject JSON numbers that overflow Python's finite float representation."""
+    parsed = float(value)
+    if not math.isfinite(parsed):
+        raise ValueError("JSON number exceeds the finite floating-point range")
+    return parsed
+
+
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject duplicate object members instead of allowing parser differentials."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate JSON object member: {key}")
+        result[key] = value
+    return result
+
+
+def _strict_json_loads(value: str) -> Any:
+    """Parse UTF-8-decoded JSON without permissive constants or duplicate keys."""
+    return json.loads(
+        value,
+        parse_constant=_reject_json_constant,
+        parse_float=_parse_finite_json_float,
+        object_pairs_hook=_unique_json_object,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1306,8 +1346,17 @@ class VanguardProxy:
             t_start = time.monotonic()
 
             try:
-                raw_message = json.loads(line)
-            except (json.JSONDecodeError, RecursionError):
+                line_text = line.decode("utf-8") if isinstance(line, bytes) else str(line)
+                raw_message = _strict_json_loads(line_text)
+            except (UnicodeDecodeError, ValueError, RecursionError):
+                self._stats["blocked"] += 1
+                telemetry.metrics.record_status("blocked")
+                self._log_audit_event(
+                    direction="agent→server",
+                    action="BLOCK",
+                    rule_id="VANGUARD-AGENT-INVALID-JSON",
+                    blocked_reason="Inbound MCP frame was malformed, invalid UTF-8, excessively nested, or contained a non-standard JSON value.",
+                )
                 invalid_response = {
                     "jsonrpc": "2.0",
                     "id": None,
@@ -1316,6 +1365,14 @@ class VanguardProxy:
                 await self._write_to_agent(json.dumps(invalid_response))
                 continue
             if not isinstance(raw_message, dict):
+                self._stats["blocked"] += 1
+                telemetry.metrics.record_status("blocked")
+                self._log_audit_event(
+                    direction="agent→server",
+                    action="BLOCK",
+                    rule_id="VANGUARD-AGENT-INVALID-ENVELOPE",
+                    blocked_reason="Inbound MCP frame was not a JSON object.",
+                )
                 invalid_response = {
                     "jsonrpc": "2.0",
                     "id": None,
@@ -1369,11 +1426,8 @@ class VanguardProxy:
                 has_result = "result" in raw_message
                 has_error = "error" in raw_message
                 response_payload = raw_message.get("result")
-                valid_response = has_result != has_error
-                if has_error:
-                    valid_response = valid_response and isinstance(raw_message.get("error"), dict)
-                else:
-                    valid_response = valid_response and isinstance(response_payload, dict)
+                envelope_error = self._validate_upstream_jsonrpc_envelope(raw_message)
+                valid_response = envelope_error is None and has_result != has_error
                 if server_request_method == "roots/list" and has_result:
                     roots = response_payload.get("roots") if isinstance(response_payload, dict) else None
                     valid_response = valid_response and isinstance(roots, list) and all(
@@ -1389,7 +1443,10 @@ class VanguardProxy:
                         method=f"response to {server_request_method or 'unmatched server request'}",
                         action="BLOCK",
                         rule_id="VANGUARD-SERVER-RESPONSE-DENIED",
-                        blocked_reason="Unmatched or malformed response to an upstream-originated MCP request was dropped.",
+                        blocked_reason=(
+                            "Unmatched or malformed response to an upstream-originated MCP request was dropped."
+                            + (f" Envelope validation failed: {envelope_error}." if envelope_error else "")
+                        ),
                     )
                     if server_request_method is not None and request_id is not None:
                         await self._write_to_server(json.dumps({
@@ -1731,15 +1788,18 @@ class VanguardProxy:
             if not line:
                 break
 
-            line_str = line.decode("utf-8", errors="replace") if isinstance(line, bytes) else str(line)
             try:
-                envelope = json.loads(line_str)
-            except (json.JSONDecodeError, RecursionError):
+                line_str = line.decode("utf-8") if isinstance(line, bytes) else str(line)
+                envelope = _strict_json_loads(line_str)
+            except (UnicodeDecodeError, ValueError, RecursionError):
                 self._stats["blocked"] += 1
                 self._log_audit_event(
                     direction="server→agent", action="BLOCK",
                     rule_id="VANGUARD-UPSTREAM-INVALID-JSON",
-                    blocked_reason="Malformed or excessively nested upstream JSON-RPC frame was dropped; the session is closing.",
+                    blocked_reason=(
+                        "Upstream JSON-RPC frame was malformed, invalid UTF-8, excessively nested, "
+                        "or contained a non-standard or non-representable number; the session is closing."
+                    ),
                 )
                 telemetry.metrics.record_status("blocked")
                 # This frame cannot be correlated to a client request. Stop the
@@ -1756,51 +1816,114 @@ class VanguardProxy:
                 telemetry.metrics.record_status("blocked")
                 break
 
-            if "method" in envelope:
-                server_method = envelope.get("method")
-                request_id = envelope.get("id")
-                response_key = self._server_request_id_key(request_id)
-                request_params = envelope.get("params", {})
-                required_client_capability = (
-                    {
-                        "roots/list": "roots",
-                        "sampling/createMessage": "sampling",
-                    }.get(server_method)
-                    if isinstance(server_method, str)
-                    else None
+            envelope_error = self._validate_upstream_jsonrpc_envelope(envelope)
+            if envelope_error:
+                self._stats["blocked"] += 1
+                self._log_audit_event(
+                    direction="server→agent",
+                    method=envelope.get("method") if isinstance(envelope.get("method"), str) else None,
+                    action="BLOCK",
+                    rule_id="VANGUARD-UPSTREAM-INVALID-ENVELOPE",
+                    blocked_reason=(
+                        f"Upstream JSON-RPC envelope was invalid ({envelope_error}) and was dropped; "
+                        "the session is closing."
+                    ),
                 )
+                telemetry.metrics.record_status("blocked")
+                break
+
+            request_id = envelope.get("id")
+            server_request_method: str | None = None
+            server_request_id: Any = None
+            server_request_key: str | None = None
+            if "method" in envelope:
+                server_method = envelope["method"]
+                has_request_id = "id" in envelope
+                response_key = self._server_request_id_key(request_id) if has_request_id else None
+                legacy_request_channel = (
+                    self.config.protocol_profile == ProtocolProfile.LEGACY_STATEFUL.value
+                )
+
+                if response_key is not None and response_key in self._pending_server_request_methods:
+                    self._stats["blocked"] += 1
+                    telemetry.metrics.record_status("blocked")
+                    self._log_audit_event(
+                        direction="server→agent",
+                        method=server_method,
+                        action="BLOCK",
+                        rule_id="VANGUARD-SERVER-REQUEST-DUPLICATE-ID",
+                        blocked_reason=(
+                            "Upstream reused an ID that is still pending; the session is closing "
+                            "to avoid ambiguous response correlation."
+                        ),
+                    )
+                    break
+
+                request_params = envelope.get("params", {})
+                required_client_capability = {
+                    "roots/list": "roots",
+                    "sampling/createMessage": "sampling",
+                }.get(server_method)
                 client_advertised = (
                     required_client_capability is not None
                     and isinstance(self._client_capabilities.get(required_client_capability), dict)
                 )
                 permitted = (
-                    isinstance(server_method, str)
+                    legacy_request_channel
                     and server_method in self.config.allowed_server_requests
                     and client_advertised
                     and response_key is not None
                     and isinstance(request_params, dict)
-                    and (server_method != "sampling/createMessage" or isinstance(envelope.get("params"), dict))
-                )
-                self._log_audit_event(
-                    direction="server→agent",
-                    method=server_method if isinstance(server_method, str) else None,
-                    action="ALLOW" if permitted else "BLOCK",
-                    rule_id="VANGUARD-SERVER-REQUEST-ALLOWLIST" if permitted else "VANGUARD-SERVER-REQUEST-DENIED",
-                    blocked_reason=None if permitted else "Server-originated MCP request was not explicitly allowlisted with a matching client capability.",
                 )
                 if not permitted:
+                    blocked_reason = (
+                        "Standalone server-to-client requests are unsupported in the active MCP protocol profile."
+                        if not legacy_request_channel
+                        else "Server-originated MCP request was not explicitly allowlisted with a matching client capability."
+                    )
+                    self._log_audit_event(
+                        direction="server→agent",
+                        method=server_method,
+                        action="BLOCK",
+                        rule_id="VANGUARD-SERVER-REQUEST-DENIED",
+                        blocked_reason=blocked_reason,
+                    )
                     self._stats["blocked"] += 1
                     telemetry.metrics.record_status("blocked")
-                    if response_key is not None:
-                        await self._write_to_server(json.dumps({
-                            "jsonrpc": "2.0",
-                            "id": request_id,
-                            "error": {"code": -32601, "message": "Server-originated request denied by McpVanguard policy."},
-                        }))
+                    if has_request_id:
+                        # The 2026 stateless profile has no standalone
+                        # server-to-client request channel. Do not answer a
+                        # protocol-invalid request; close this pump instead.
+                        if not legacy_request_channel:
+                            break
+                        await self._write_to_server(json.dumps(self._server_request_error_response(
+                            request_id,
+                            "Server-originated request denied by McpVanguard policy.",
+                        )))
                     continue
-                self._stats["allowed"] += 1
-                telemetry.metrics.record_status("allowed")
-                self._pending_server_request_methods[response_key] = server_method
+
+                if len(self._pending_server_request_methods) >= MAX_PENDING_SERVER_REQUESTS:
+                    self._log_audit_event(
+                        direction="server→agent",
+                        method=server_method,
+                        action="BLOCK",
+                        rule_id="VANGUARD-SERVER-REQUEST-PENDING-LIMIT",
+                        blocked_reason=(
+                            f"The limit of {MAX_PENDING_SERVER_REQUESTS} outstanding server-originated "
+                            "requests has been reached."
+                        ),
+                    )
+                    self._stats["blocked"] += 1
+                    telemetry.metrics.record_status("blocked")
+                    await self._write_to_server(json.dumps(self._server_request_error_response(
+                        request_id,
+                        "McpVanguard cannot accept another server-originated request because its pending-request limit was reached.",
+                    )))
+                    continue
+
+                server_request_method = server_method
+                server_request_id = request_id
+                server_request_key = response_key
 
             throttle_delay = 0.0
             if self.config.behavioral_enabled and self._session:
@@ -1811,26 +1934,33 @@ class VanguardProxy:
                     
                     if resp_result and not resp_result.allowed:
                         logger.warning(f"[Vanguard] Blocking large response: {resp_result.block_reason}")
-                        request_id = None
-                        try:
-                            request_id = json.loads(line_str).get("id")
-                        except json.JSONDecodeError:
-                            pass
-
-                        if self.config.expose_block_reason:
-                            agent_reason = resp_result.block_reason or "Response blocked by security policy."
-                        else:
-                            agent_reason = "Response blocked by McpVanguard security policy."
-
                         rule_id = resp_result.rule_matches[0].rule_id if resp_result.rule_matches else "VANGUARD-RESP"
-                        block_response = make_block_response(
-                            request_id=request_id,
-                            reason=agent_reason,
-                            rule_id=rule_id,
-                        )
                         self._stats["blocked"] += 1
                         telemetry.metrics.record_status("blocked")
-                        await self._write_to_agent(json.dumps(block_response))
+                        if server_request_method is not None:
+                            block_reason = resp_result.block_reason or "Response blocked by security policy."
+                            self._log_audit_event(
+                                direction="server→agent",
+                                method=server_request_method,
+                                action="BLOCK",
+                                rule_id=rule_id,
+                                blocked_reason=block_reason,
+                            )
+                            await self._write_to_server(json.dumps(self._server_request_error_response(
+                                server_request_id,
+                                "Server-originated request blocked by McpVanguard policy.",
+                            )))
+                        else:
+                            if self.config.expose_block_reason:
+                                agent_reason = resp_result.block_reason or "Response blocked by security policy."
+                            else:
+                                agent_reason = "Response blocked by McpVanguard security policy."
+                            block_response = make_block_response(
+                                request_id=request_id,
+                                reason=agent_reason,
+                                rule_id=rule_id,
+                            )
+                            await self._write_to_agent(json.dumps(block_response))
                         continue
                         
                     # Apply a coarse delay to whole frames when the entropy bucket is empty.
@@ -1846,6 +1976,33 @@ class VanguardProxy:
                         throttle_delay = max(0.0, (total_len - 1024) / 1024.0)
                 except Exception as e:
                     logger.error(f"[Vanguard] Error in behavioral response inspection: {e}")
+                    if server_request_method is not None:
+                        self._stats["blocked"] += 1
+                        telemetry.metrics.record_status("blocked")
+                        self._log_audit_event(
+                            direction="server→agent",
+                            method=server_request_method,
+                            action="BLOCK",
+                            rule_id="VANGUARD-SERVER-REQUEST-INSPECTION-ERROR",
+                            blocked_reason="Behavioral inspection failed for an allowlisted server-originated request.",
+                        )
+                        await self._write_to_server(json.dumps(self._server_request_error_response(
+                            server_request_id,
+                            "Server-originated request blocked because inspection could not be completed.",
+                        )))
+                        continue
+
+            if server_request_method is not None:
+                self._pending_server_request_methods[server_request_key] = server_request_method
+                self._stats["allowed"] += 1
+                telemetry.metrics.record_status("allowed")
+                self._log_audit_event(
+                    direction="server→agent",
+                    method=server_request_method,
+                    action="ALLOW",
+                    rule_id="VANGUARD-SERVER-REQUEST-ALLOWLIST",
+                    blocked_reason=None,
+                )
 
             # 3. Enrich tool listing responses with safety hints
             try:
@@ -1868,6 +2025,44 @@ class VanguardProxy:
                 if response_method is None and resp_id in self._pending_tool_lists:
                     response_method = "tools/list"
                     self._pending_tool_lists.remove(resp_id)
+                if (
+                    self.config.protocol_profile == "mcp_2026_07_28_stateless"
+                    and "result" in resp_json
+                ):
+                    result_payload = resp_json["result"]
+                    result_type = result_payload.get("resultType", "complete")
+                    if result_type == "input_required":
+                        unsupported_rule = "VANGUARD-MCP-MRTR-UNSUPPORTED"
+                        unsupported_reason = (
+                            "MCP multi-round-trip requests are not implemented by the active profile."
+                        )
+                    elif not isinstance(result_type, str) or result_type != "complete":
+                        unsupported_rule = "VANGUARD-MCP-RESULT-TYPE-UNSUPPORTED"
+                        unsupported_reason = (
+                            "The active profile supports only the base 'complete' result type; "
+                            "extension result types are not implemented."
+                        )
+                    else:
+                        unsupported_rule = None
+                        unsupported_reason = None
+
+                    if unsupported_rule:
+                        self._stats["blocked"] += 1
+                        telemetry.metrics.record_status("blocked")
+                        self._log_audit_event(
+                            direction="server→agent",
+                            method=response_method,
+                            action="BLOCK",
+                            rule_id=unsupported_rule,
+                            blocked_reason=unsupported_reason,
+                        )
+                        await self._write_to_agent(json.dumps(make_block_response(
+                            request_id=resp_id,
+                            reason=unsupported_reason,
+                            rule_id=unsupported_rule,
+                        )))
+                        continue
+
                 if response_method in {"initialize", "tools/list"} and "error" not in resp_json:
                     result_payload = resp_json.get("result")
                     valid_payload = isinstance(result_payload, dict)
@@ -2056,6 +2251,63 @@ class VanguardProxy:
         if isinstance(request_id, bool) or not isinstance(request_id, (str, int)):
             return None
         return json.dumps(request_id, ensure_ascii=False, separators=(",", ":"))
+
+    @staticmethod
+    def _jsonrpc_id_is_valid(request_id: Any) -> bool:
+        """Check the string/integer IDs this MCP proxy can correlate safely."""
+        return isinstance(request_id, str) or (
+            isinstance(request_id, int) and not isinstance(request_id, bool)
+        )
+
+    @classmethod
+    def _validate_upstream_jsonrpc_envelope(cls, envelope: Any) -> str | None:
+        """Return a reason when an upstream MCP JSON-RPC envelope is invalid."""
+        if not isinstance(envelope, dict):
+            return "the top-level value must be an object"
+        if envelope.get("jsonrpc") != "2.0":
+            return "jsonrpc must equal '2.0'"
+
+        has_method = "method" in envelope
+        has_result = "result" in envelope
+        has_error = "error" in envelope
+
+        if has_method:
+            if has_result or has_error:
+                return "a request or notification cannot also contain result or error"
+            method = envelope.get("method")
+            if not isinstance(method, str) or not method:
+                return "method must be a non-empty string"
+            if "id" in envelope and not cls._jsonrpc_id_is_valid(envelope["id"]):
+                return "id must be a correlatable MCP string or integer"
+            if "params" in envelope and not isinstance(envelope["params"], dict):
+                return "params must be an object"
+            return None
+
+        if has_result == has_error:
+            return "a response must contain exactly one of result or error"
+        if "id" not in envelope or not cls._jsonrpc_id_is_valid(envelope["id"]):
+            return "a response must contain a correlatable MCP string or integer id"
+        if has_result and not isinstance(envelope["result"], dict):
+            return "result must be an MCP object"
+        if has_error:
+            error = envelope["error"]
+            if not isinstance(error, dict):
+                return "error must be an object"
+            code = error.get("code")
+            if isinstance(code, bool) or not isinstance(code, int):
+                return "error.code must be an integer"
+            if not isinstance(error.get("message"), str):
+                return "error.message must be a string"
+        return None
+
+    @staticmethod
+    def _server_request_error_response(request_id: Any, message: str) -> dict[str, Any]:
+        """Return a policy error to an upstream server that initiated a request."""
+        return {
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "error": {"code": -32601, "message": message},
+        }
 
     def _metadata_policy_action(self, result: Optional[InspectionResult]) -> Optional[str]:
         if not result or result.allowed:
@@ -2530,6 +2782,7 @@ class VanguardProxy:
     # -----------------------------------------------------------------------
 
     async def _shutdown(self):
+        self._pending_server_request_methods.clear()
         if self._server_process:
             process = self._server_process
             try:

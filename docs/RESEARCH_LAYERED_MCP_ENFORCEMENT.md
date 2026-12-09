@@ -282,7 +282,7 @@ McpVanguard `L1.5` marks trust-signal and scorer-manipulation patterns so downst
 
 ## Finding 5: Strict Enforcement Needs Rollout Discipline
 
-Strict profiles are useful for production-sensitive agents, but strict security controls can also block legitimate research, administration, or incident-response material when it resembles exploitation or credential access.
+Higher-enforcement profiles may be useful for workflows with a high impact from unintended tool calls, but they can also block legitimate research, administration, or incident-response material when it resembles exploitation or credential access. Validate them against the real workflow before live use.
 
 That is a deployment tradeoff, not a reason to avoid enforcement.
 
@@ -290,7 +290,7 @@ McpVanguard exposes three public profiles:
 
 - `monitor`: audit-only discovery
 - `balanced`: default developer enforcement
-- `strict`: production-sensitive hardening
+- `strict`: higher enforcement; not a production-readiness guarantee
 
 The intended rollout is gradual: observe first, tune policy, then enforce where the tool surface justifies it.
 
@@ -328,7 +328,7 @@ This note should not be read as saying:
 
 The stronger and more accurate claim is:
 
-> McpVanguard provides layered, configurable enforcement at the MCP execution boundary. Deterministic rules and safe zones carry the primary blocking path, semantic scoring adds escalation-only context, and the final policy composer keeps decisions explicit and auditable.
+> McpVanguard applies layered, configurable policy to MCP tool calls routed through it. Deterministic rules and Safe Zones carry the primary blocking path, semantic scoring adds escalation-only context, and the final policy composer keeps decisions explicit and auditable. This describes the gateway's routed-call behavior, not OS isolation or network-egress enforcement.
 
 ## Reproducing The Public Path
 

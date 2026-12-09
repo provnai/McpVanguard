@@ -191,7 +191,7 @@ The clearest public framing is:
 
 > The public regression suite passes for the shipped benchmark corpora, and each metric is scoped to its corpus and active profile.
 
-These results support McpVanguard's layered enforcement model at the MCP execution boundary. They should not be presented as proof of:
+These results support McpVanguard's layered policy path for the routed MCP calls covered by the benchmark corpus and active profile. They should not be presented as proof of:
 
 - blocking every possible MCP attack
 - zero false positives in all deployments
@@ -199,4 +199,4 @@ These results support McpVanguard's layered enforcement model at the MCP executi
 - hardware-rooted provenance or GPU-accelerated enforcement
 - semantic scoring as the primary security boundary
 
-The accurate framing is: McpVanguard provides layered, configurable enforcement at the MCP execution boundary, with deterministic rules and safe zones carrying the primary blocking path.
+The accurate framing is: McpVanguard applies layered, configurable policy to MCP calls routed through it, with deterministic rules and Safe Zones carrying the primary blocking path.

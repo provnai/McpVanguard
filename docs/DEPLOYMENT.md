@@ -8,9 +8,9 @@ McpVanguard is a security gateway that sits between your AI agents (LangChain, C
 It adds a layered enforcement path - L0 preflight normalization, L1 deterministic Safe Zones and rules, L1.5 camouflage detection, L2 semantic scoring (escalation-only advisor), and L3 behavioral analysis - without requiring any changes to your existing agent or server code.
 
 **Product profiles** control how aggressively each layer enforces:
-- `monitor` — audit-only discovery; logs violations but forwards traffic
+- `monitor` — audit-oriented observation; records would-block decisions while forwarding traffic
 - `balanced` — default OSS behavior; blocks high-confidence threats, warns on ambiguity
-- `strict` — production hardening; enables all layers, fail-closed semantic, blocks enumeration
+- `strict` — higher enforcement; behavior depends on enabled layers and configuration. Validate against the actual workflow before live use; this profile is not a production-readiness guarantee.
 
 This guide covers how to deploy Vanguard in different environments.
 
@@ -60,7 +60,7 @@ vanguard start --profile monitor --server "npx -y @modelcontextprotocol/server-f
 # Balanced mode — default OSS behavior (recommended for developers)
 vanguard start --profile balanced --server "npx -y @modelcontextprotocol/server-filesystem /var/data"
 
-# Strict mode — full hardening (recommended for production-sensitive systems)
+# Strict mode — higher enforcement (validate against your workflow before live use)
 vanguard start --profile strict --server "npx -y @modelcontextprotocol/server-filesystem /var/data"
 ```
 
@@ -182,7 +182,7 @@ For hosted multi-replica deployments, configure Redis so L3 behavioral state and
 
 Current Redis-backed L3 state is suitable for shared behavioral visibility, but risk-engine state and session-budget counters are still process-local. Atomic Redis/Lua budget counters are a deferred hardening item. For strict, high-concurrency hosted deployments, validate limits under realistic concurrency before relying on budgets as the only abuse-control layer.
 
-For private-network MCP servers exposed through Anthropic MCP tunnels, route the tunnel to McpVanguard first and then forward to the private upstream MCP server. Tunnels reduce network exposure. McpVanguard enforces the execution boundary. See [ANTHROPIC_MCP_TUNNELS.md](ANTHROPIC_MCP_TUNNELS.md).
+For private-network MCP servers exposed through Anthropic MCP tunnels, route the tunnel to McpVanguard first and then forward to the private upstream MCP server. Tunnels reduce network exposure. McpVanguard applies configured policy to the MCP calls routed through it before forwarding them upstream; OS isolation and network-egress enforcement remain deployment controls. See [ANTHROPIC_MCP_TUNNELS.md](ANTHROPIC_MCP_TUNNELS.md).
 
 McpVanguard is tracking the MCP 2026-07-28 release candidate. The current `2.2.x` line includes additive routing-header consistency checks when `Mcp-Method` / `Mcp-Name` are present and treats request `_meta` as security-relevant input. See [MCP_2026_07_28_RC_COMPATIBILITY.md](MCP_2026_07_28_RC_COMPATIBILITY.md).
 
