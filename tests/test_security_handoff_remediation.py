@@ -783,6 +783,8 @@ async def test_uncorrelated_client_jsonrpc_response_is_dropped():
     b'{"jsonrpc":"2.0","id":99,"result":{},"error":{"code":-1,"message":"bad"}}\n',
     b'{"jsonrpc":"2.0","id":99,"error":{"message":"bad"}}\n',
     b'{"jsonrpc":"2.0","id":99,"error":{"code":-1,"message":1}}\n',
+    b'{"jsonrpc":"2.0","id":99,"method":"tools/list","params":{},"result":{}}\n',
+    b'{"jsonrpc":"2.0","id":99,"method":7,"result":{}}\n',
 ])
 async def test_malformed_correlated_client_response_is_rejected(frame):
     config = ProxyConfig()
@@ -804,6 +806,31 @@ async def test_malformed_correlated_client_response_is_rejected(frame):
     assert proxy._pending_server_request_methods == {}
     assert audit_events[0]["action"] == "BLOCK"
     assert audit_events[0]["rule_id"] == "VANGUARD-SERVER-RESPONSE-DENIED"
+
+
+@pytest.mark.asyncio
+async def test_invalid_utf8_client_frame_is_rejected_before_json_parsing():
+    config = ProxyConfig()
+    config.behavioral_enabled = False
+    proxy = VanguardProxy(server_command=["dummy"], config=config)
+    proxy._write_to_agent = AsyncMock()
+    proxy._write_to_server = AsyncMock()
+    proxy.agent_reader = MagicMock()
+    proxy.agent_reader.readline = AsyncMock(side_effect=[
+        b'{"jsonrpc":"2.0","id":101,"method":"tools/call","params":{"name":"read_file","arguments":{"path":"\xff"}}}\n',
+        b"",
+    ])
+    audit_events = []
+    proxy._log_audit_event = lambda **event: audit_events.append(event)
+
+    await proxy._pump_agent_to_server()
+
+    proxy._write_to_server.assert_not_awaited()
+    proxy._write_to_agent.assert_awaited_once()
+    parse_error = json.loads(proxy._write_to_agent.await_args.args[0])
+    assert parse_error["error"]["code"] == -32700
+    assert proxy._stats["blocked"] == 1
+    assert audit_events[0]["rule_id"] == "VANGUARD-AGENT-INVALID-UTF8"
 
 
 @pytest.mark.asyncio

@@ -1301,8 +1301,24 @@ class VanguardProxy:
                 }))
                 continue
 
-            if isinstance(line, bytes):
-                line = line.decode("utf-8", errors="replace")
+            if isinstance(line, (bytes, bytearray)):
+                try:
+                    line = line.decode("utf-8")
+                except UnicodeDecodeError:
+                    self._stats["blocked"] += 1
+                    telemetry.metrics.record_status("blocked")
+                    self._log_audit_event(
+                        direction="agent→server",
+                        action="BLOCK",
+                        rule_id="VANGUARD-AGENT-INVALID-UTF8",
+                        blocked_reason="Inbound MCP frame was not valid UTF-8.",
+                    )
+                    await self._write_to_agent(json.dumps({
+                        "jsonrpc": "2.0",
+                        "id": None,
+                        "error": {"code": -32700, "message": "Parse error."},
+                    }))
+                    continue
             
             line = line.strip()
             if not line:
@@ -1390,37 +1406,8 @@ class VanguardProxy:
                 else None
             )
 
-            method = raw_message.get("method", "")
-            if not isinstance(method, str):
-                await self._write_to_agent(json.dumps({
-                    "jsonrpc": "2.0", "id": raw_message.get("id"),
-                    "error": {"code": -32600, "message": "Invalid Request: method must be a string."},
-                }))
-                continue
             request_id = raw_message.get("id")
-            if method == "initialize":
-                initialize_params = raw_message.get("params")
-                capabilities = initialize_params.get("capabilities") if isinstance(initialize_params, dict) else None
-                self._client_capabilities = capabilities if isinstance(capabilities, dict) else {}
-            tool_name = None
-            if method == "tools/call":
-                params = raw_message.get("params")
-                if not isinstance(params, dict) or not isinstance(params.get("name"), str) or not params.get("name"):
-                    await self._write_to_agent(json.dumps({
-                        "jsonrpc": "2.0", "id": request_id,
-                        "error": {"code": -32602, "message": "Invalid params: tools/call requires a string tool name."},
-                    }))
-                    continue
-                tool_name = params["name"]
-                arguments = params.get("arguments", {})
-                if not isinstance(arguments, dict):
-                    await self._write_to_agent(json.dumps({
-                        "jsonrpc": "2.0", "id": request_id,
-                        "error": {"code": -32602, "message": "Invalid params: tools/call arguments must be an object."},
-                    }))
-                    continue
-
-            if "method" not in raw_message and ("result" in raw_message or "error" in raw_message):
+            if "result" in raw_message or "error" in raw_message:
                 response_key = self._server_request_id_key(request_id)
                 server_request_method = self._pending_server_request_methods.pop(response_key, None) if response_key else None
                 has_result = "result" in raw_message
@@ -1465,6 +1452,35 @@ class VanguardProxy:
                 )
                 await self._write_to_server(json.dumps(raw_message))
                 continue
+
+            method = raw_message.get("method", "")
+            if not isinstance(method, str):
+                await self._write_to_agent(json.dumps({
+                    "jsonrpc": "2.0", "id": request_id,
+                    "error": {"code": -32600, "message": "Invalid Request: method must be a string."},
+                }))
+                continue
+            if method == "initialize":
+                initialize_params = raw_message.get("params")
+                capabilities = initialize_params.get("capabilities") if isinstance(initialize_params, dict) else None
+                self._client_capabilities = capabilities if isinstance(capabilities, dict) else {}
+            tool_name = None
+            if method == "tools/call":
+                params = raw_message.get("params")
+                if not isinstance(params, dict) or not isinstance(params.get("name"), str) or not params.get("name"):
+                    await self._write_to_agent(json.dumps({
+                        "jsonrpc": "2.0", "id": request_id,
+                        "error": {"code": -32602, "message": "Invalid params: tools/call requires a string tool name."},
+                    }))
+                    continue
+                tool_name = params["name"]
+                arguments = params.get("arguments", {})
+                if not isinstance(arguments, dict):
+                    await self._write_to_agent(json.dumps({
+                        "jsonrpc": "2.0", "id": request_id,
+                        "error": {"code": -32602, "message": "Invalid params: tools/call arguments must be an object."},
+                    }))
+                    continue
 
             from core.protocol_compat import unsupported_method_response, unsupported_protocol_reason
             unsupported_reason = unsupported_protocol_reason(self.config.protocol_profile, method)
