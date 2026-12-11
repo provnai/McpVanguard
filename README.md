@@ -49,7 +49,7 @@ Use one raw path and one guarded path against the same MCP server.
 
 This gives you a fast signal that policy is active and enforcement behaves as expected.
 
-For a credential-free, synthetic check in 2.2.3, run `python -m core.demo_verify`.
+The credential-free synthetic check is included in McpVanguard 2.2.4. Run `python -m core.demo_verify`.
 It checks one benign read and two policy-blocked calls against an in-memory
 upstream, using explicit demo-only safe zones. The traversal response and URL
 response are canned; no real file or outbound network request is used. See
