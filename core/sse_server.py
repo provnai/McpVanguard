@@ -16,6 +16,7 @@ import collections
 import os
 import time
 import ipaddress
+from urllib.parse import urlsplit
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from http import HTTPStatus
@@ -274,18 +275,40 @@ def _effective_client_ip(scope, cfg: dict[str, Any]) -> str:
 
 
 def _check_origin(scope, cfg: dict[str, Any]) -> tuple[bool, int, str]:
-    headers = _scope_headers(scope)
-    origin = headers.get(b"origin", b"").decode("utf-8", errors="replace").strip()
-
-    if not origin:
+    values = [v for k, v in scope.get("headers", []) if k.lower() == b"origin"]
+    if not values:
         if cfg.get("REQUIRE_ORIGIN"):
             return False, 403, "Missing Origin header."
         return True, 200, ""
 
+    if len(values) != 1:
+        return False, 403, "Invalid Origin header."
+    origin = values[0].decode("ascii", errors="replace").strip()
+    if not origin.isascii() or any(c.isspace() or c in "?#,\\" for c in origin):
+        return False, 403, "Invalid Origin header."
+    try:
+        parsed_origin = urlsplit(origin)
+        port = parsed_origin.port
+        valid_origin = (
+            bool(parsed_origin.scheme and parsed_origin.netloc and parsed_origin.hostname)
+            and parsed_origin.username is None
+            and parsed_origin.password is None
+            and parsed_origin.path in ("", "/")
+            and not parsed_origin.query
+            and not parsed_origin.fragment
+            and (port is None or 1 <= port <= 65535)
+        )
+    except ValueError:
+        valid_origin = False
+    if not valid_origin:
+        return False, 403, "Invalid Origin header."
+
     normalized = _normalize_origin(origin)
     allowed_origins = cfg.get("ALLOWED_ORIGINS", [])
-    if allowed_origins and normalized not in allowed_origins:
-        return False, 403, f"Origin '{origin}' is not allowed."
+    if not allowed_origins:
+        return False, 403, "Origin rejected because no allowed origins are configured."
+    if normalized not in {_normalize_origin(item) for item in allowed_origins}:
+        return False, 403, "Origin is not allowed."
 
     return True, 200, ""
 

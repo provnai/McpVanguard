@@ -8,13 +8,14 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+import yaml
 
 from core.auth import required_scope_for_tool
 from core import behavioral
 from core.cli import _split_server_command
 from core.fleet import FleetSyncWorker
 from core.management import _principal_has_admin
-from core.models import AuthPrincipal, InspectionResult, RuleMatch, make_block_response
+from core.models import AuthPrincipal, InspectionResult, RuleMatch, SafeZone, make_block_response
 from core.proxy import MAX_PENDING_SERVER_REQUESTS, ProxyConfig, VanguardProxy
 from core.risk import EnforcementLevel, RiskEngine
 from core.rules_engine import RulesEngine
@@ -47,6 +48,68 @@ def test_path_argument_aliases_and_unicode_keys_hit_safe_zone_policy():
             assert result.rule_matches[0].rule_id == "VANGUARD-SAFEZONE-001"
 
 
+def test_official_filesystem_profile_covers_path_tools_and_multiple_paths():
+    profile_path = (
+        Path(__file__).parent.parent
+        / "docs"
+        / "examples"
+        / "filesystem-server-2.4.2.safe_zones.yaml"
+    )
+    profile = yaml.safe_load(profile_path.read_text(encoding="utf-8"))
+    engine = RulesEngine(rules_dir="rules")
+    engine.safe_zones = [SafeZone(**entry) for entry in profile]
+
+    path_tools = {
+        "read_text_file": {"path": "/workspace/input.txt"},
+        "read_file": {"path": "/workspace/input.txt"},
+        "read_media_file": {"path": "/workspace/image.png"},
+        "read_multiple_files": {"paths": ["/workspace/a.txt", "/workspace/b.txt"]},
+        "write_file": {"path": "/workspace/output.txt"},
+        "append_file": {"path": "/workspace/output.txt"},
+        "edit_file": {"path": "/workspace/output.txt"},
+        "create_directory": {"path": "/workspace/new-dir"},
+        "list_directory": {"path": "/workspace"},
+        "list_directory_with_sizes": {"path": "/workspace"},
+        "directory_tree": {"path": "/workspace"},
+        "search_files": {"path": "/workspace"},
+        "get_file_info": {"path": "/workspace/input.txt"},
+        "move_file": {"source": "/workspace/a.txt", "destination": "/workspace/b.txt"},
+        "copy_file": {"source": "/workspace/a.txt", "destination": "/workspace/b.txt"},
+    }
+
+    def inspect(tool_name, arguments, request_id):
+        return engine.check({
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "method": "tools/call",
+            "params": {"name": tool_name, "arguments": arguments},
+        })
+
+    for request_id, (tool_name, allowed_arguments) in enumerate(path_tools.items(), start=1):
+        allowed = inspect(tool_name, allowed_arguments, request_id)
+        assert allowed.allowed, tool_name
+
+        if tool_name == "read_multiple_files":
+            outside_arguments = {"paths": ["/workspace/a.txt", "/outside/secret.txt"]}
+        elif tool_name in {"move_file", "copy_file"}:
+            outside_arguments = {"source": "/workspace/a.txt", "destination": "/outside/b.txt"}
+        else:
+            outside_arguments = {"path": "/outside/secret.txt"}
+
+        blocked = inspect(tool_name, outside_arguments, request_id + 100)
+        assert not blocked.allowed, tool_name
+        assert any(match.rule_id == "VANGUARD-SAFEZONE-001" for match in blocked.rule_matches), tool_name
+
+    for tool_name in ("move_file", "copy_file"):
+        blocked_source = inspect(
+            tool_name,
+            {"source": "/outside/a.txt", "destination": "/workspace/b.txt"},
+            200,
+        )
+        assert not blocked_source.allowed, tool_name
+        assert any(match.rule_id == "VANGUARD-SAFEZONE-001" for match in blocked_source.rule_matches)
+
+
 def test_scope_resolution_canonicalizes_tool_case_and_version_aliases():
     assert required_scope_for_tool("Read_File") == "scope:io"
     assert required_scope_for_tool("read_file_v2") == "scope:io"
@@ -55,6 +118,8 @@ def test_scope_resolution_canonicalizes_tool_case_and_version_aliases():
 
 
 def test_block_remedy_points_to_documented_getting_started_route():
+    budget = make_block_response(2, "blocked", "BEH-004")["error"]["data"]["remedy"]
+    assert "may have completed" in budget and "VANGUARD_BEH_PAYLOAD_LIMIT" in budget
     response = make_block_response(1, "blocked", "TEST")
     assert response["error"]["data"]["remedy"] == (
         "See https://provnai.com/docs/guides/getting-started/ for guidance or check your rules configuration."

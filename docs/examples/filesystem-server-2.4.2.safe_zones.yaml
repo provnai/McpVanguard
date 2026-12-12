@@ -1,0 +1,49 @@
+# Example for @modelcontextprotocol/server-filesystem 2.4.2.
+# Replace these roots with the exact directories passed to the upstream server.
+# Safe Zones inspect routed tool arguments; they do not confine the server process.
+
+- tool: read_text_file
+  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  recursive: true
+- tool: read_file # Deprecated upstream alias of read_text_file.
+  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  recursive: true
+- tool: read_media_file
+  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  recursive: true
+- tool: read_multiple_files
+  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  recursive: true
+- tool: write_file
+  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  recursive: true
+- tool: append_file
+  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  recursive: true
+- tool: edit_file
+  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  recursive: true
+- tool: create_directory
+  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  recursive: true
+- tool: list_directory
+  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  recursive: true
+- tool: list_directory_with_sizes
+  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  recursive: true
+- tool: directory_tree
+  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  recursive: true
+- tool: search_files
+  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  recursive: true
+- tool: get_file_info
+  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  recursive: true
+- tool: move_file
+  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  recursive: true
+- tool: copy_file
+  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  recursive: true

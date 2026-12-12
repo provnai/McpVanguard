@@ -38,24 +38,17 @@ McpVanguard is for developers and platform teams who want explicit policy enforc
 - track repeated suspicious behavior over time
 - emit structured audit and telemetry signals for routed decisions
 
-## Quick Verification Scenario
-
-Use one raw path and one guarded path against the same MCP server.
-
-- safe file read passes in both paths
-- path traversal attempt is blocked in the guarded path
-- a configured URL-risk argument is blocked in the guarded path
-- configured metadata-risk indicators can be filtered or blocked before model exposure
-
-This gives you a fast signal that policy is active and enforcement behaves as expected.
+## Quick Synthetic Verification
 
 The credential-free synthetic check is included in McpVanguard 2.2.4. Run `python -m core.demo_verify`.
 It checks one benign read and two policy-blocked calls against an in-memory
-upstream, using explicit demo-only safe zones. The traversal response and URL
-response are canned; no real file or outbound network request is used. See
-[self-service evaluation](docs/SELF_SERVICE_EVALUATION.md) for installation and
-expected output. This check covers only those cases; it is not an OS filesystem
-sandbox, network-egress control, or general prompt-injection test.
+upstream, using explicit demo-only Safe Zones. The traversal and URL responses
+are canned; no real file or outbound network request is made. This verifies
+only those synthetic cases: it does not connect an MCP client, exercise a real
+filesystem server, or establish general protection. For real-upstream process
+observations and their limits, see
+[self-service evaluation](docs/SELF_SERVICE_EVALUATION.md) and the separately
+versioned [filesystem evaluation kit](docs/FILESYSTEM_WALKTHROUGH.md).
 
 ### Filesystem Evaluation Kit (Source Only)
 
@@ -85,6 +78,24 @@ Install the package:
 ```bash
 pip install mcp-vanguard
 ```
+
+Initialize a local rules workspace and verify its bundled rules:
+
+```bash
+vanguard init
+vanguard info
+```
+
+`vanguard init` installs the signed vendor rule bundle. Its operator-owned
+`safe_zones.yaml` starts empty; add the actual upstream tool names and permitted
+workspace roots before relying on path checks. Safe Zones inspect configured
+request arguments and do not confine the upstream process.
+Treat the generated .env as a template. An installed CLI may not load it from
+the working directory. For a custom folder, pass the same absolute
+`--rules-dir` to `init`, `info` and `start`, or export `VANGUARD_RULES_DIR`.
+Confirm the printed directory and Safe Zone count. Audit mode may forward
+restricted calls. Review the [filesystem profile](docs/SAFE_ZONES.md#official-filesystem-server-example)
+and explicitly set `VANGUARD_MODE=enforce` for a disposable enforcement trial.
 
 Optional deployment extras:
 

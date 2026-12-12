@@ -469,7 +469,9 @@ async def test_streamable_http_rejects_session_reuse_with_different_user_agent()
 
 
 @pytest.mark.asyncio
-async def test_streamable_http_rejects_session_reuse_with_different_origin():
+async def test_streamable_http_rejects_session_reuse_with_different_origin(monkeypatch):
+    # Both origins must pass transport policy to reach session binding.
+    monkeypatch.setenv("VANGUARD_ALLOWED_ORIGINS", "https://client-a.example,https://client-b.example")
     port = get_free_port()
     host = "127.0.0.1"
     server_script = textwrap.dedent(

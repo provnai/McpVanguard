@@ -148,19 +148,77 @@ def _write_mock_probe_server(tmp_path):
     return script_path
 
 def test_vanguard_init_logic(tmp_path, monkeypatch):
-    """Test that vanguard init creates the correct file structure."""
+    """Test that vanguard init creates a signed rule workspace that can be loaded."""
     monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("VANGUARD_RULES_DIR", raising=False)
     result = runner.invoke(app, ["init"])
     assert result.exit_code == 0
     assert "Initializing McpVanguard Workspace" in result.stdout
-    
+
     assert os.path.exists(".env")
     assert os.path.exists("rules/safe_zones.yaml")
-    
+    assert os.path.exists("rules/manifest.json")
+    assert os.path.exists("rules/manifest.sig.json")
+    assert os.path.exists("rules/commands.yaml")
+    assert os.path.exists("rules/strict_overlay.yaml")
+
     with open(".env", "r") as f:
         content = f.read()
         assert "VANGUARD_MODE=audit" in content
-        
+        assert 'VANGUARD_RULES_DIR="rules"' in content
+
+    from core.rules_engine import RulesEngine
+
+    engine = RulesEngine(rules_dir="rules")
+    assert engine.rule_count > 0
+    assert engine.safe_zones == []
+
+    info_result = runner.invoke(app, ["info"])
+    assert info_result.exit_code == 0
+    assert "Loaded Rules" in info_result.stdout
+    assert "No Safe Zone path restrictions" in info_result.stdout
+
+
+def test_vanguard_init_preserves_existing_safe_zones_while_repairing(tmp_path, monkeypatch):
+    """Repair the formerly generated unsigned directory without replacing operator rules."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("VANGUARD_RULES_DIR", raising=False)
+    rules_path = tmp_path / "rules"
+    rules_path.mkdir()
+    safe_zones = rules_path / "safe_zones.yaml"
+    custom_safe_zones = "- tool: custom_tool\n  allowed_prefixes:\n    - /tmp/custom\n  recursive: true\n"
+    safe_zones.write_text(custom_safe_zones, encoding="utf-8")
+
+    result = runner.invoke(app, ["init"])
+
+    assert result.exit_code == 0
+    assert safe_zones.read_text(encoding="utf-8") == custom_safe_zones
+    assert (rules_path / "manifest.json").is_file()
+    from core.rules_engine import RulesEngine
+
+    assert RulesEngine(rules_dir=str(rules_path)).rule_count > 0
+
+
+def test_vanguard_init_custom_rules_dir_is_used_by_info(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("VANGUARD_RULES_DIR", raising=False)
+    custom_rules = "config/custom rules"
+
+    result = runner.invoke(app, ["init", "--rules-dir", custom_rules])
+
+    assert result.exit_code == 0
+    from dotenv import dotenv_values
+
+    assert dotenv_values(".env")["VANGUARD_RULES_DIR"] == custom_rules
+    explicit = runner.invoke(app, ["info", "--rules-dir", custom_rules])
+    assert explicit.exit_code == 0 and custom_rules in explicit.stdout
+    monkeypatch.setenv("VANGUARD_RULES_DIR", custom_rules)
+    info_result = runner.invoke(app, ["info"])
+    assert info_result.exit_code == 0
+    assert custom_rules in info_result.stdout
+    assert "Loaded Rules" in info_result.stdout
+
+
 def test_vanguard_configure_claude_logic(tmp_path, monkeypatch):
     """Test Claude configuration injection."""
     # Create fake AppData structure

@@ -209,7 +209,12 @@ def make_block_response(request_id: Any, reason: str, rule_id: str = "VANGUARD")
             "data": {
                 "blocked_by": "McpVanguard",
                 "rule": rule_id,
-                "remedy": "See https://provnai.com/docs/guides/getting-started/ for guidance or check your rules configuration."
+                "remedy": (
+                    "Session response budget exceeded. The operation may have completed. "
+                    "Verify its outcome before retrying. Review VANGUARD_BEH_PAYLOAD_LIMIT before starting a new session."
+                    if rule_id == "BEH-004" else
+                    "See https://provnai.com/docs/guides/getting-started/ for guidance or check your rules configuration."
+                )
             }
         }
     }

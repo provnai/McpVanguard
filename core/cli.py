@@ -17,6 +17,7 @@ import re
 import shlex
 import shutil
 import sys
+from importlib import resources as importlib_resources
 from pathlib import Path
 from typing import Any, Optional
 
@@ -520,13 +521,18 @@ def info(
     rules_dir: str = typer.Option("rules", "--rules-dir", "-r"),
 ):
     """Show loaded rules and proxy configuration."""
-    engine = RulesEngine(rules_dir=rules_dir)
+    resolved_rules_dir = _resolve_option_or_env(rules_dir, "rules", "VANGUARD_RULES_DIR")
+    engine = RulesEngine(rules_dir=resolved_rules_dir)
 
     console.print(Panel.fit(
         f"[bold green]McpVanguard v{__version__}[/bold green]",
         border_style="green",
     ))
 
+    console.print("Rules directory:", resolved_rules_dir, markup=False)
+    console.print(f"Safe Zones: {len(engine.safe_zones)} configured")
+    if not engine.safe_zones:
+        console.print("No Safe Zone path restrictions are configured.")
     table = Table(title=f"Loaded Rules ({engine.rule_count} total)")
     table.add_column("ID", style="cyan", no_wrap=True)
     table.add_column("Severity", style="bold")
@@ -721,13 +727,70 @@ def sign_rules(
 # vanguard init
 # ---------------------------------------------------------------------------
 
+def _can_initialize_rules_directory(rules_path: Path) -> bool:
+    """Return whether init can safely populate a missing or previously generated rules directory."""
+    if not rules_path.exists():
+        return True
+    if rules_path.is_symlink() or not rules_path.is_dir():
+        return False
+    entries = list(rules_path.iterdir())
+    return all(
+        entry.name == "safe_zones.yaml"
+        and entry.is_file()
+        and not entry.is_symlink()
+        for entry in entries
+    )
+
+
+def _initialize_packaged_rule_workspace(rules_path: Path) -> None:
+    """Install the packaged, signed vendor rules without replacing operator Safe Zones."""
+    packaged_rules = importlib_resources.files("rules")
+    rule_files = {
+        filename: packaged_rules.joinpath(filename).read_bytes()
+        for filename in sorted(signing.RULE_FILES)
+    }
+    manifest = json.loads(
+        packaged_rules.joinpath(signing.RULE_MANIFEST).read_text(encoding="utf-8")
+    )
+    signature_doc = json.loads(
+        packaged_rules.joinpath(signing.RULE_SIGNATURE).read_text(encoding="utf-8")
+    )
+    signing.install_rule_bundle_atomically(
+        rules_path,
+        rule_files,
+        manifest,
+        signature_doc,
+        trusted_signers=signing.load_trusted_signers(),
+    )
+
+    for filename, expected_hash in signing.PINNED_VENDOR_POLICY_FILES.items():
+        resource = packaged_rules.joinpath(filename)
+        if not resource.is_file():
+            raise ValueError(f"Packaged vendor policy file {filename} is missing.")
+        content = resource.read_bytes()
+        normalized_content = content.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+        actual_hash = hashlib.sha256(normalized_content).hexdigest()
+        if actual_hash != expected_hash:
+            raise ValueError(f"Packaged vendor policy file {filename} failed its pinned hash check.")
+        (rules_path / filename).write_bytes(content)
+
+    safe_zones_path = rules_path / "safe_zones.yaml"
+    if not safe_zones_path.exists():
+        safe_zones_path.write_text(
+            "# Add the exact upstream tool names and permitted workspace roots.\n"
+            "# Safe Zones are request checks; they do not isolate the server process.\n"
+            "[]\n",
+            encoding="utf-8",
+        )
+
+
 @app.command()
 def init(
     rules_dir: str = typer.Option("rules", "--rules-dir", help="Directory for rules."),
 ):
     """
     Initialize a new McpVanguard workspace.
-    Creates a .env template and default security rules.
+    Creates a .env template and a verified local copy of the packaged vendor rules.
     """
     console.print(Panel.fit(
         "[bold green]Initializing McpVanguard Workspace[/bold green]",
@@ -742,7 +805,7 @@ def init(
             f.write("# McpVanguard Configuration\n")
             f.write("VANGUARD_LOG_LEVEL=INFO\n")
             f.write("VANGUARD_MODE=audit  # Recommended for new setups\n")
-            f.write("VANGUARD_RULES_DIR=rules\n")
+            f.write(f"VANGUARD_RULES_DIR={json.dumps(rules_dir)}\n")
             f.write("VANGUARD_MANAGEMENT_TOOLS_ENABLED=false\n")
             f.write("# VANGUARD_OPENAI_API_KEY=\n")
             f.write("# VANGUARD_REDIS_URL=\n")
@@ -750,29 +813,32 @@ def init(
     else:
         console.print(f"  [yellow]SKIP:[/yellow] {env_path} already exists")
 
-    # 2. Ensure rules directory exists
-    rules_path = rules_dir
-    if not os.path.exists(rules_path):
-        console.print("[dim]Initializing default rules directory...[/dim]")
-        os.makedirs(rules_path, exist_ok=True)
-        # Create a dummy safe_zones.yaml (LIST OF OBJECTS FORMAT)
-        safe_zones_content = """# McpVanguard: Safe Zones
-# Define absolute paths and tool-specific constraints.
-- tool: read_file
-  allowed_prefixes:
-    - C:\\Users\\  # Adjust as needed
-  recursive: true
-"""
-        with open(os.path.join(rules_path, "safe_zones.yaml"), "w", encoding="utf-8") as f:
-            f.write(safe_zones_content)
-        console.print(f"  [green]SUCCESS:[/green] Created {rules_path}/safe_zones.yaml")
+    # 2. Install a verified vendor bundle only when the directory is empty or
+    # contains only operator-owned Safe Zones from an earlier init.
+    rules_path = Path(rules_dir)
+    if _can_initialize_rules_directory(rules_path):
+        had_rules_directory = rules_path.exists()
+        had_safe_zones = (rules_path / "safe_zones.yaml").exists()
+        console.print("[dim]Installing the packaged signed rule bundle...[/dim]")
+        try:
+            _initialize_packaged_rule_workspace(rules_path)
+        except Exception as exc:
+            console.print(f"[bold red]Error:[/bold red] Could not initialize the verified rules directory: {exc}")
+            raise typer.Exit(code=1)
+        action = "Updated" if had_rules_directory else "Created"
+        console.print(f"  [green]SUCCESS:[/green] {action} verified vendor rules in {rules_path}")
+        if had_safe_zones:
+            console.print(f"  [green]PRESERVED:[/green] {rules_path}/safe_zones.yaml")
+        else:
+            console.print(f"  [green]SUCCESS:[/green] Created empty {rules_path}/safe_zones.yaml template")
     else:
-        console.print(f"  [yellow]SKIP:[/yellow] {rules_path}/ already exists")
+        console.print(f"  [yellow]SKIP:[/yellow] Existing {rules_path}/ contents were left unchanged")
 
-    console.print("\n[bold green]Workspace ready![/bold green]")
-    console.print("1. Edit .env to add your API keys.")
-    console.print("2. Run 'vanguard info' to verify rules.")
-    console.print("3. Run 'vanguard start --server <cmd>' to protect your server.")
+    console.print("\nVerify your workspace before use. The .env template takes effect only when loaded.")
+    console.print("Set VANGUARD_MODE explicitly. Audit mode may forward calls that enforcement blocks.")
+    console.print("1. Add your actual upstream tool names and permitted roots to safe_zones.yaml if path checks are needed.")
+    console.print(f'2. Verify with vanguard info --rules-dir "{rules_path.resolve()}"', markup=False)
+    console.print(f'3. Use vanguard start --rules-dir "{rules_path.resolve()}" --server <cmd> in your MCP client.', markup=False)
 
 
 # ---------------------------------------------------------------------------

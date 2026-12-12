@@ -6,7 +6,7 @@ Thanks for taking the time to contribute. McpVanguard is a community project, an
 
 ### Write New Rules
 
-While core filesystem isolation is handled deterministically via `safe_zones.yaml` and OS kernel features such as `openat2`, community rule contributions help expand Layer 1 signature coverage for malicious payloads and command injections.
+Safe Zones provide deterministic request-level path checks for configured MCP tool arguments; they do not isolate the upstream process or provide OS-level filesystem containment. Community rule contributions expand Layer 1 signature coverage for selected payload patterns, and should not be described as a complete substitute for process, container, or network controls.
 
 1. Open the relevant `rules/*.yaml` file, or create a new one.
 2. Add a new rule following the existing schema:

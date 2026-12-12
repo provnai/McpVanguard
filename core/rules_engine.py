@@ -859,6 +859,9 @@ class RulesEngine:
             if not field_path:
                 continue
             key = Rule._last_field_key(field_path)
+            if key == "paths" and isinstance(value, list):
+                # The iterator also yields each indexed path separately.
+                continue
             if key in _PATH_LIKE_KEYS:
                 yield field_path, value
 

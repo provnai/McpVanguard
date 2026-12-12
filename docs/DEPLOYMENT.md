@@ -102,7 +102,8 @@ vanguard sse --profile strict --host 0.0.0.0 --port 8080 --server "npx -y @model
 - non-loopback startup fails closed unless a long random `VANGUARD_API_KEY` or OAuth/JWKS auth is configured
 - known placeholder or very short API keys are refused on strict public binds
 - bearer claim-policy mismatches default to `block`
-- `Origin` is required when `VANGUARD_ALLOWED_ORIGINS` is configured
+- any supplied `Origin` must match `VANGUARD_ALLOWED_ORIGINS`; configure the exact browser origins you intend to allow
+- with a nonempty allowlist, strict mode requires an `Origin` header by default; requests without one remain allowed when origin presence is not required
 - Streamable HTTP session binding, request rate limits, concurrency caps, and session caps remain enabled by default
 - optional per-session budgets can circuit-break sessions that exceed tool-call, risky-call, or blocked-attempt limits
 - startup prints a hosted posture summary with profile, bind scope, auth mode, origin policy, claim policy, session binding, and Redis/shared-state status

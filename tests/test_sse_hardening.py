@@ -74,6 +74,26 @@ def test_check_origin_allows_missing_origin_when_not_required():
     assert message == ""
 
 
+def test_check_origin_rejects_present_origin_when_allowlist_is_empty():
+    ok, status, message = _check_origin(
+        {"headers": [(b"origin", b"https://client.example")]},
+        {"ALLOWED_ORIGINS": [], "REQUIRE_ORIGIN": False},
+    )
+    assert ok is False
+    assert status == 403
+    assert "no allowed origins" in message
+
+
+def test_check_origin_rejects_invalid_serialized_origin_even_if_allowlisted():
+    ok, status, message = _check_origin(
+        {"headers": [(b"origin", b"null")]},
+        {"ALLOWED_ORIGINS": ["null"], "REQUIRE_ORIGIN": False},
+    )
+    assert ok is False
+    assert status == 403
+    assert "Invalid Origin" in message
+
+
 def test_strict_public_bind_without_auth_is_refused():
     cfg = {"API_KEY": "", "AUTH_MODE": "none"}
 
