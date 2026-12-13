@@ -2,7 +2,12 @@ import unittest
 import platform
 import tempfile
 from unittest.mock import patch, MagicMock
-from core.jail import check_path_jail, RESOLVE_BENEATH, _block_windows_bypass_patterns
+from core.jail import (
+    check_path_jail,
+    RESOLVE_BENEATH,
+    _block_windows_bypass_patterns,
+    _get_final_path_windows,
+)
 from pathlib import Path
 
 
@@ -121,6 +126,22 @@ class TestWindowsHardening(unittest.TestCase):
 
         allowed = ["C:\\Users\\project"]
         self.assertFalse(check_path_jail("C:\\WINDOW~1\\sys.txt", allowed))
+
+
+    @unittest.skipUnless(platform.system() == "Windows", "Windows-only real handle test")
+    def test_get_final_path_windows_resolves_existing_synthetic_paths(self):
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root)
+            file_path = directory / "synthetic.txt"
+            file_path.write_text("synthetic fixture", encoding="utf-8")
+
+            for path in (directory, file_path):
+                with self.subTest(path=path):
+                    actual = _get_final_path_windows(str(path))
+                    self.assertIsNotNone(actual)
+                    self.assertEqual(actual.casefold(), str(path.resolve()).casefold())
+
+            self.assertIsNone(_get_final_path_windows(str(directory / "missing.txt")))
 
 
 if __name__ == "__main__":
