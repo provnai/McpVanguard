@@ -257,6 +257,64 @@ def test_vanguard_init_uses_rules_dir_environment_variable(tmp_path, monkeypatch
     assert RulesEngine(rules_dir=str(custom_rules)).rule_count > 0
 
 
+def test_init_recovers_partial_bundle_and_preserves_operator_files(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("VANGUARD_RULES_DIR", "other")
+    args = ["init", "--rules-dir", "rules"]
+    Path(".env").write_bytes(b"# operator\n")
+    rules = Path("rules")
+    rules.mkdir()
+    zones = rules / "safe_zones.yaml"
+    zones.write_bytes(b"# operator policy\n[]\n")
+
+    # Simulate interruption after publishing one complete file.
+    owner, attr = (Path, "rename") if os.name == "nt" else (os, "link")
+    publish = getattr(owner, attr)
+
+    def interrupted(source, dest, *a, **kw):
+        if Path(dest) == rules / "filesystem.yaml":
+            raise OSError("simulated interruption")
+        return publish(source, dest, *a, **kw)
+
+    with monkeypatch.context() as mp:
+        mp.setattr(owner, attr, interrupted)
+        assert runner.invoke(app, args).exit_code == 1
+    assert (rules / "commands.yaml").exists()
+    assert not (rules / "manifest.sig.json").exists()
+    assert runner.invoke(app, args).exit_code == 0
+    # Previous versions could fail after installing the signed bundle.
+    (rules / "strict_overlay.yaml").unlink()
+    assert runner.invoke(app, args).exit_code == 0
+    assert (rules / "strict_overlay.yaml").exists()
+    assert runner.invoke(app, args).exit_code == 0
+    assert runner.invoke(app, ["info", "--rules-dir", "rules"]).exit_code == 0
+    assert zones.read_bytes() == b"# operator policy\n[]\n"
+    assert Path(".env").read_bytes() == b"# operator\n"
+    assert not Path("other").exists()
+
+
+@pytest.mark.parametrize("filename", ["commands.yaml", "unrelated.txt", "safe_zones.yaml"])
+def test_init_rejects_conflict_without_mutation(tmp_path, monkeypatch, filename):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("VANGUARD_RULES_DIR", raising=False)
+    rules = Path("rules")
+    rules.mkdir()
+    existing = rules / filename
+    existing.write_bytes(b"operator data")
+    assert runner.invoke(app, ["init"]).exit_code == 1
+    assert list(rules.iterdir()) == [existing]
+    assert existing.read_bytes() == b"operator data"
+    assert not Path(".env").exists()
+
+
+def test_init_checks_overlay_before_publishing(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("VANGUARD_RULES_DIR", raising=False)
+    monkeypatch.setitem(signing.PINNED_VENDOR_POLICY_FILES, "strict_overlay.yaml", "0" * 64)
+    assert runner.invoke(app, ["init"]).exit_code == 1
+    assert not Path("rules").exists()
+
+
 def test_vanguard_configure_claude_logic(tmp_path, monkeypatch):
     """Test Claude configuration injection."""
     # Create fake AppData structure

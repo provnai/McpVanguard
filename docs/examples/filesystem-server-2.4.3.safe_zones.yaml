@@ -1,4 +1,4 @@
-# Example for @modelcontextprotocol/server-filesystem 2.4.2.
+# Example for @modelcontextprotocol/server-filesystem 2.4.3.
 # Replace these roots with the exact directories passed to the upstream server.
 # Safe Zones inspect routed tool arguments; they do not confine the server process.
 

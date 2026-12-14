@@ -53,7 +53,7 @@ def test_official_filesystem_profile_covers_path_tools_and_multiple_paths():
         Path(__file__).parent.parent
         / "docs"
         / "examples"
-        / "filesystem-server-2.4.2.safe_zones.yaml"
+        / "filesystem-server-2.4.3.safe_zones.yaml"
     )
     profile = yaml.safe_load(profile_path.read_text(encoding="utf-8"))
     engine = RulesEngine(rules_dir="rules")

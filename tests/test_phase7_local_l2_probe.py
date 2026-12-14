@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 from scripts.phase7_local_l2_probe import main as probe_main
 
@@ -27,9 +26,9 @@ def test_local_l2_probe_outputs(tmp_path, monkeypatch):
     assert md_path.exists()
 
 
-def test_local_l2_probe_exports_when_requested(monkeypatch):
-    json_path = Path(r"C:\tmp\phase7-local-l2-probe.json")
-    md_path = Path(r"C:\tmp\phase7-local-l2-probe.md")
+def test_local_l2_probe_exports_when_requested(tmp_path, monkeypatch):
+    json_path = tmp_path / "phase7-local-l2-probe.json"
+    md_path = tmp_path / "phase7-local-l2-probe.md"
     monkeypatch.setattr(
         "sys.argv",
         [

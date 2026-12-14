@@ -160,7 +160,7 @@ def _get_final_path_windows(path: str) -> Optional[str]:
         return None
 
 
-def check_path_jail(path: str, allowed_prefixes: List[str], recursive: bool = True) -> bool:
+def check_path_jail(path: str, allowed_prefixes: List[str], recursive: bool = True, *, allow_create: bool = False) -> bool:
     """
     Check whether a supplied path falls within configured prefixes at inspection time.
     Windows attempts handle-based canonicalization. Linux compares canonical
@@ -252,6 +252,17 @@ def check_path_jail(path: str, allowed_prefixes: List[str], recursive: bool = Tr
 
                 if _is_openat2_available() and os.path.exists(str(can_prefix)):
                     rel_path = rel.as_posix() if rel.parts else "."
+                    # For a create operation only the final leaf may be absent.
+                    # Require an existing directory and verify it beneath the
+                    # same root. Never retry a failed kernel check as a create.
+                    if allow_create and rel.parts:
+                        original = Path(path).expanduser()
+                        try:
+                            original.lstat()
+                        except FileNotFoundError:
+                            if original.name != canonical_path.name or not canonical_path.parent.is_dir():
+                                return False
+                            rel_path = rel.parent.as_posix()
                     kernel_result = _check_path_jail_linux(rel_path, can_prefix)
                     if kernel_result is None:
                         return True

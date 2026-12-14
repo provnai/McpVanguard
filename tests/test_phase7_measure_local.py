@@ -19,12 +19,12 @@ def test_build_phase7_measurement_and_log():
     }
 
 
-def test_export_phase7_artifacts_from_env():
+def test_export_phase7_artifacts_from_env(tmp_path):
     if os.getenv("PHASE7_EXPORT_ARTIFACTS") == "0":
         return
 
-    json_path = os.getenv("PHASE7_OUTPUT_JSON") or r"C:\tmp\phase7-measurement.json"
-    md_path = os.getenv("PHASE7_OUTPUT_MD") or r"C:\tmp\phase7-results-log.md"
+    json_path = os.getenv("PHASE7_OUTPUT_JSON") or tmp_path / "phase7-measurement.json"
+    md_path = os.getenv("PHASE7_OUTPUT_MD") or tmp_path / "phase7-results-log.md"
     workflow_run_url = os.getenv("PHASE7_WORKFLOW_RUN_URL")
 
     measurement = build_phase7_measurement()

@@ -814,8 +814,15 @@ class RulesEngine:
             requested_path = Rule._stringify_for_match(requested_value)
             allowed = False
 
+            allow_create = (
+                (canonical_tool_name in {"write_file", "append_file", "create_directory"} and key == "path")
+                or (canonical_tool_name in {"copy_file", "move_file"} and key == "destination")
+            )
             for zone in relevant_zones:
-                if check_path_jail(requested_path, zone.allowed_prefixes, recursive=zone.recursive):
+                if check_path_jail(
+                    requested_path, zone.allowed_prefixes, recursive=zone.recursive,
+                    allow_create=allow_create,
+                ):
                     # Entropy check if restricted
                     if zone.max_entropy:
                         content = args.get("content") or args.get("data")

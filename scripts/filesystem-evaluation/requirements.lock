@@ -258,9 +258,9 @@ mcp-types==2.3.0 \
     --hash=sha256:968efdbdaedfab06adae40d378a34395f1090c5921d4be3c9cde283aaf76d91d \
     --hash=sha256:d1e46549edb35ee19a94940fcee6d1addd7e589ab7ea92dda83f5d84781fc362
     # via mcp
-mcp-vanguard==2.2.3 \
-    --hash=sha256:3825680716954e40dbdba0a8a54bb87d1f5b7e0c7ecb85582eb4eb37d366c30c \
-    --hash=sha256:b6360b8aac5d1a0e47c41923eed2bd12531236beb115e6e27f02f3cd1fdc9fd2
+mcp-vanguard==2.2.4 \
+    --hash=sha256:3400dd59a66fe80beb8fe8065826df61d9ce1d1fe2e2deca169a3d00efebb82b \
+    --hash=sha256:ba579d1406caa097b71196d263e018a5570a199e0931dbddd9c09112d1d18357
     # via -r scripts/filesystem-evaluation/requirements.in
 mdurl==0.1.2 \
     --hash=sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8 \

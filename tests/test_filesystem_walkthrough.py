@@ -628,11 +628,11 @@ def test_python_lock_checks_every_locked_distribution(monkeypatch, tmp_path):
     module = load_example()
     lock = tmp_path / "requirements.lock"
     lock.write_text(
-        "mcp-vanguard==2.2.3\n"
+        "mcp-vanguard==2.2.4\n"
         "anyio==4.15.1\n",
         encoding="utf-8",
     )
-    installed = {"mcp-vanguard": "2.2.3", "anyio": "4.15.1"}
+    installed = {"mcp-vanguard": "2.2.4", "anyio": "4.15.1"}
     monkeypatch.setattr(module.importlib.metadata, "version", lambda name: installed[name])
 
     identity = module.python_lock_identity(lock)
@@ -649,10 +649,10 @@ def test_npm_lock_requires_exact_upstream_dependency(tmp_path):
     manifest = tmp_path / "package.json"
     lock = tmp_path / "package-lock.json"
     manifest.write_text(json.dumps({"dependencies": {
-        "@modelcontextprotocol/server-filesystem": "2.4.2"}}), encoding="utf-8")
+        "@modelcontextprotocol/server-filesystem": "2.4.3"}}), encoding="utf-8")
     lock.write_text(json.dumps({"packages": {
         "": {},
-        "node_modules/@modelcontextprotocol/server-filesystem": {"version": "2.4.2"},
+        "node_modules/@modelcontextprotocol/server-filesystem": {"version": "2.4.3"},
     }}), encoding="utf-8")
 
     identity = module.npm_lock_identity(lock)

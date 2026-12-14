@@ -40,7 +40,13 @@ McpVanguard is for developers and platform teams who want explicit policy enforc
 
 ## Quick Synthetic Verification
 
-The credential-free synthetic check is included in McpVanguard 2.2.4. Run `python -m core.demo_verify`.
+The credential-free synthetic check is included in McpVanguard 2.2.4. In a fresh virtual environment, outside the source checkout, run
+
+```bash
+python -m pip install mcp-vanguard==2.2.4
+python -m core.demo_verify
+```
+
 It checks one benign read and two policy-blocked calls against an in-memory
 upstream, using explicit demo-only Safe Zones. The traversal and URL responses
 are canned; no real file or outbound network request is made. This verifies
@@ -52,17 +58,11 @@ versioned [filesystem evaluation kit](docs/FILESYSTEM_WALKTHROUGH.md).
 
 ### Filesystem Evaluation Kit (Source Only)
 
-The [filesystem evaluation kit](docs/FILESYSTEM_WALKTHROUGH.md) compares native filesystem roots
-with gateway policy against official server 2.4.2. Its v1.1.0 target is Windows, CPython
-3.12.14, Node 24.22.1, npm 10.9.4, and McpVanguard 2.2.3. Download the complete [v1.1.0 kit
-release](https://github.com/provnai/McpVanguard/releases/tag/filesystem-evaluation-kit-v1.1.0).
-The maintainer wrapper passed under Windows PowerShell 5.1.26100.9818 and PowerShell 7.6.9, with
-66 focused kit regressions passing. Independent practitioner review remains pending. The source
-kit is separate from the runtime package. Its external stdio observations and synthetic fixture
-hashes do not instrument the official handler or prove arbitrary downstream non-effects; Windows
-junction and TOCTOU limitations remain.
-
-
+The [Windows walkthrough](docs/FILESYSTEM_WALKTHROUGH.md) in this checkout uses
+published McpVanguard 2.2.4 and filesystem server 2.4.3. The older v1.1.0
+archive uses different pins. Use a clean checkout for the updated walkthrough.
+A [separate comparison](docs/SAFE_ZONES.md#official-filesystem-server-example)
+tests the wheel built from source against the server's own read-only controls.
 
 ## Use Cases
 
@@ -73,10 +73,14 @@ junction and TOCTOU limitations remain.
 
 ## Quickstart
 
-Install the package:
+The signed workspace setup and hosted Origin changes below are unreleased.
+Use a separate fresh virtual environment and run from the repository root.
+A local wheel can report the same version as PyPI 2.2.4.
 
 ```bash
-pip install mcp-vanguard
+python -m pip install .
+mkdir trial
+cd trial
 ```
 
 Initialize a local rules workspace and verify its bundled rules:
@@ -87,6 +91,11 @@ vanguard info
 ```
 
 `vanguard init` installs the signed vendor rule bundle. Its operator-owned
+After an interrupted setup, repeat `vanguard init` with the same build.
+Matching vendor files, valid operator zones and an existing `.env` are preserved.
+If files conflict, inspect them and initialize a separate fresh workspace.
+Do not delete operator policy or disable signature verification.
+
 `safe_zones.yaml` starts empty; add the actual upstream tool names and permitted
 workspace roots before relying on path checks. Safe Zones inspect configured
 request arguments and do not confine the upstream process.
@@ -97,7 +106,7 @@ Confirm the printed directory and Safe Zone count. Audit mode may forward
 restricted calls. Review the [filesystem profile](docs/SAFE_ZONES.md#official-filesystem-server-example)
 and explicitly set `VANGUARD_MODE=enforce` for a disposable enforcement trial.
 
-Optional deployment extras:
+Optional deployment extras for published installations:
 
 ```bash
 # Multi-instance L3 behavioral state
@@ -110,21 +119,24 @@ pip install "mcp-vanguard[re2]"
 pip install "mcp-vanguard[full]"
 ```
 
-Wrap a local stdio MCP server:
+Wrap a local stdio MCP server with Node 24. Create a disposable `fixture`
+directory first. Keep rules, logs and credentials outside it. See the
+[profile and session budget](docs/SAFE_ZONES.md#official-filesystem-server-example)
+before discovery.
 
 ```bash
 # Balanced profile (default OSS/developer behavior)
-vanguard start --profile balanced --server "npx @modelcontextprotocol/server-filesystem ."
+vanguard start --profile balanced --server "npx -y @modelcontextprotocol/server-filesystem@2.4.3 fixture"
 
 # Strict profile (higher enforcement; validate against the workflow before live use)
-vanguard start --profile strict --server "npx @modelcontextprotocol/server-filesystem ."
+vanguard start --profile strict --server "npx -y @modelcontextprotocol/server-filesystem@2.4.3 fixture"
 ```
 
 Run as a hosted gateway:
 
 ```bash
 export VANGUARD_API_KEY="replace-with-a-long-random-secret"
-vanguard sse --profile balanced --server "npx @modelcontextprotocol/server-filesystem ."
+vanguard sse --profile balanced --server "npx -y @modelcontextprotocol/server-filesystem@2.4.3 fixture"
 ```
 
 For public/non-loopback hosted deployments, `strict` profile refuses to start unless transport auth is configured with a long random `VANGUARD_API_KEY` or OAuth/JWKS settings. `balanced` remains suitable for demos and staged rollouts, but will warn loudly when exposed without auth.

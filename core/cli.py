@@ -17,6 +17,7 @@ import re
 import shlex
 import shutil
 import sys
+import tempfile
 from importlib import resources as importlib_resources
 from pathlib import Path
 from typing import Any, Optional
@@ -105,11 +106,8 @@ def _readme_has_any_heading(content: str, headings: tuple[str, ...]) -> bool:
     )
 
 
-def _resolve_option_or_env(option_value: str, option_default: str, env_name: str) -> str:
-    env_value = os.getenv(env_name)
-    if env_value and option_value == option_default:
-        return env_value
-    return option_value
+def _resolve_rules_dir(option: Optional[str]) -> str:
+    return option if option is not None else (os.getenv("VANGUARD_RULES_DIR") or "rules")
 
 
 def _apply_explicit_layer_flags(
@@ -243,8 +241,8 @@ def start(
         "--protocol-profile",
         help="MCP compatibility profile: legacy_stateful | mcp_2026_07_28_stateless.",
     ),
-    rules_dir: str = typer.Option(
-        "rules",
+    rules_dir: Optional[str] = typer.Option(
+        None,
         "--rules-dir", "-r",
         help="Path to the YAML rules directory.",
     ),
@@ -304,7 +302,7 @@ def start(
     _apply_explicit_layer_flags(semantic, behavioral)
 
     # Load config from options + environment
-    resolved_rules_dir = _resolve_option_or_env(rules_dir, "rules", "VANGUARD_RULES_DIR")
+    resolved_rules_dir = _resolve_rules_dir(rules_dir)
     config = ProxyConfig()
     config.rules_dir = resolved_rules_dir
     
@@ -420,7 +418,7 @@ def sse(
         "--protocol-profile",
         help="MCP compatibility profile: legacy_stateful | mcp_2026_07_28_stateless.",
     ),
-    rules_dir: str = typer.Option("rules", "--rules-dir", "-r"),
+    rules_dir: Optional[str] = typer.Option(None, "--rules-dir", "-r"),
     log_file: str = typer.Option("audit.log", "--log-file", "-l"),
     semantic: Optional[bool] = typer.Option(None, "--semantic/--no-semantic"),
     behavioral: Optional[bool] = typer.Option(None, "--behavioral/--no-behavioral"),
@@ -447,7 +445,7 @@ def sse(
     _apply_explicit_layer_flags(semantic, behavioral)
 
     # Load config
-    resolved_rules_dir = _resolve_option_or_env(rules_dir, "rules", "VANGUARD_RULES_DIR")
+    resolved_rules_dir = _resolve_rules_dir(rules_dir)
     config = ProxyConfig()
     config.rules_dir = resolved_rules_dir
     config.receipt_transport = "sse"
@@ -518,10 +516,10 @@ def demo_server(
 
 @app.command()
 def info(
-    rules_dir: str = typer.Option("rules", "--rules-dir", "-r"),
+    rules_dir: Optional[str] = typer.Option(None, "--rules-dir", "-r"),
 ):
     """Show loaded rules and proxy configuration."""
-    resolved_rules_dir = _resolve_option_or_env(rules_dir, "rules", "VANGUARD_RULES_DIR")
+    resolved_rules_dir = _resolve_rules_dir(rules_dir)
     engine = RulesEngine(rules_dir=resolved_rules_dir)
 
     console.print(Panel.fit(
@@ -529,7 +527,9 @@ def info(
         border_style="green",
     ))
 
+    config = ProxyConfig()
     console.print("Rules directory:", resolved_rules_dir, markup=False)
+    console.print(f"Profile: {config.profile} | Mode: {config.mode}", markup=False)
     console.print(f"Safe Zones: {len(engine.safe_zones)} configured")
     if not engine.safe_zones:
         console.print("No Safe Zone path restrictions are configured.")
@@ -728,25 +728,22 @@ def sign_rules(
 # ---------------------------------------------------------------------------
 
 def _can_initialize_rules_directory(rules_path: Path) -> bool:
-    """Return whether init can safely populate a missing or previously generated rules directory."""
-    # Check symlinks before exists(): a dangling symlink reports exists() == False.
-    if rules_path.is_symlink():
+    """Only add files to a plain workspace with recognized regular entries."""
+    if rules_path.is_symlink() or getattr(rules_path, "is_junction", lambda: False)():
         return False
     if not rules_path.exists():
         return True
-    if not rules_path.is_dir():
-        return False
-    entries = list(rules_path.iterdir())
-    return all(
-        entry.name == "safe_zones.yaml"
-        and entry.is_file()
-        and not entry.is_symlink()
-        for entry in entries
+    known = signing.RULE_FILES | signing.PINNED_VENDOR_POLICY_FILES.keys() | {
+        signing.RULE_MANIFEST, signing.RULE_SIGNATURE, "safe_zones.yaml",
+    }
+    return rules_path.is_dir() and all(
+        entry.name in known and not entry.is_symlink() and entry.is_file()
+        for entry in rules_path.iterdir()
     )
 
 
-def _initialize_packaged_rule_workspace(rules_path: Path) -> None:
-    """Install the packaged, signed vendor rules without replacing operator Safe Zones."""
+def _stage_packaged_rules(rules_path: Path) -> None:
+    """Validate the bundle in private staging before publishing any file."""
     packaged_rules = importlib_resources.files("rules")
     rule_files = {
         filename: packaged_rules.joinpath(filename).read_bytes()
@@ -777,66 +774,81 @@ def _initialize_packaged_rule_workspace(rules_path: Path) -> None:
             raise ValueError(f"Packaged vendor policy file {filename} failed its pinned hash check.")
         (rules_path / filename).write_bytes(content)
 
-    safe_zones_path = rules_path / "safe_zones.yaml"
-    if not safe_zones_path.exists():
-        safe_zones_path.write_text(
-            "# Add the exact upstream tool names and permitted workspace roots.\n"
-            "# Safe Zones are request checks; they do not isolate the server process.\n"
-            "[]\n",
-            encoding="utf-8",
-        )
+    (rules_path / "safe_zones.yaml").write_text(
+        "# Add exact upstream tool names and permitted workspace roots.\n"
+        "# Safe Zones inspect requests only. They do not isolate the server.\n"
+        "[]\n",
+        encoding="utf-8",
+    )
+
+
+def _initialize_packaged_rule_workspace(rules_path: Path) -> None:
+    """Resume only a matching partial install. Never replace operator files."""
+    if not _can_initialize_rules_directory(rules_path):
+        raise ValueError("Unexpected workspace contents or link. Choose a fresh --rules-dir.")
+    rules_path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=rules_path.parent, prefix=".vanguard-") as tmp:
+        stage = Path(tmp)
+        _stage_packaged_rules(stage)
+        missing = []
+        for source in sorted(stage.iterdir()):
+            dest = rules_path / source.name
+            if not dest.exists():
+                missing.append(source)
+            elif source.name == "safe_zones.yaml":
+                # Validate the existing policy without rewriting a byte of it.
+                source.write_bytes(dest.read_bytes())
+            elif source.read_bytes() != dest.read_bytes():
+                raise ValueError(
+                    f"{source.name} differs from packaged rules. "
+                    "Existing files preserved. Use info or choose a fresh --rules-dir."
+                )
+        RulesEngine(rules_dir=str(stage))
+        rules_path.mkdir(exist_ok=True)
+        if not _can_initialize_rules_directory(rules_path):
+            raise ValueError("Rules directory changed during initialization.")
+        # Publish whole files without clobbering concurrent creations. Install
+        # the signature last so incomplete new bundles cannot look signed.
+        for source in sorted(missing, key=lambda p: p.name == signing.RULE_SIGNATURE):
+            dest = rules_path / source.name
+            if os.name == "nt":
+                source.rename(dest)  # Windows rename fails if dest exists.
+            else:
+                os.link(source, dest)  # POSIX rename would replace dest.
 
 
 @app.command()
 def init(
-    rules_dir: str = typer.Option("rules", "--rules-dir", help="Directory for rules."),
+    rules_dir: Optional[str] = typer.Option(None, "--rules-dir", help="Directory for rules."),
 ):
     """
     Initialize a new McpVanguard workspace.
     Creates a .env template and a verified local copy of the packaged vendor rules.
     """
-    resolved_rules_dir = _resolve_option_or_env(rules_dir, "rules", "VANGUARD_RULES_DIR")
+    resolved_rules_dir = _resolve_rules_dir(rules_dir)
     console.print(Panel.fit(
         "[bold green]Initializing McpVanguard Workspace[/bold green]",
         border_style="green"
     ))
 
-    # 1. Create .env if missing
-    env_path = ".env"
-    if not os.path.exists(env_path):
-        console.print("[dim]Creating .env from template...[/dim]")
-        with open(env_path, "w", encoding="utf-8") as f:
-            f.write("# McpVanguard Configuration\n")
-            f.write("VANGUARD_LOG_LEVEL=INFO\n")
-            f.write("VANGUARD_MODE=audit  # Recommended for new setups\n")
-            f.write(f"VANGUARD_RULES_DIR={json.dumps(resolved_rules_dir)}\n")
-            f.write("VANGUARD_MANAGEMENT_TOOLS_ENABLED=false\n")
-            f.write("# VANGUARD_OPENAI_API_KEY=\n")
-            f.write("# VANGUARD_REDIS_URL=\n")
-        console.print(f"  [green]SUCCESS:[/green] Created {env_path}")
-    else:
-        console.print(f"  [yellow]SKIP:[/yellow] {env_path} already exists")
-
-    # 2. Install a verified vendor bundle only when the directory is empty or
-    # contains only operator-owned Safe Zones from an earlier init.
     rules_path = Path(resolved_rules_dir)
-    if _can_initialize_rules_directory(rules_path):
-        had_rules_directory = rules_path.exists()
-        had_safe_zones = (rules_path / "safe_zones.yaml").exists()
-        console.print("[dim]Installing the packaged signed rule bundle...[/dim]")
+    try:
+        _initialize_packaged_rule_workspace(rules_path)
+        console.print(f"Verified vendor rules in {rules_path}", markup=False)
         try:
-            _initialize_packaged_rule_workspace(rules_path)
-        except Exception as exc:
-            console.print(f"[bold red]Error:[/bold red] Could not initialize the verified rules directory: {exc}")
-            raise typer.Exit(code=1)
-        action = "Updated" if had_rules_directory else "Created"
-        console.print(f"  [green]SUCCESS:[/green] {action} verified vendor rules in {rules_path}")
-        if had_safe_zones:
-            console.print(f"  [green]PRESERVED:[/green] {rules_path}/safe_zones.yaml")
-        else:
-            console.print(f"  [green]SUCCESS:[/green] Created empty {rules_path}/safe_zones.yaml template")
-    else:
-        console.print(f"  [yellow]SKIP:[/yellow] Existing {rules_path}/ contents were left unchanged")
+            with open(".env", "x", encoding="utf-8") as f:
+                f.write("# McpVanguard Configuration\n")
+                f.write("VANGUARD_LOG_LEVEL=INFO\n")
+                f.write("VANGUARD_MODE=audit  # Recommended for new setups\n")
+                f.write(f"VANGUARD_RULES_DIR={json.dumps(resolved_rules_dir, ensure_ascii=False)}\n")
+                f.write("VANGUARD_MANAGEMENT_TOOLS_ENABLED=false\n")
+                f.write("# VANGUARD_OPENAI_API_KEY=\n")
+                f.write("# VANGUARD_REDIS_URL=\n")
+        except FileExistsError:
+            console.print("Existing .env left unchanged.")
+    except (OSError, ValueError, RuntimeError) as exc:
+        console.print(f"Initialization failed: {exc}", markup=False)
+        raise typer.Exit(code=1) from exc
 
     console.print("\nVerify your workspace before use. The .env template takes effect only when loaded.")
     console.print("Set VANGUARD_MODE explicitly. Audit mode may forward calls that enforcement blocks.")

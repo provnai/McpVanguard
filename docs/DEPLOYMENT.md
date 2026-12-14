@@ -55,13 +55,13 @@ Choose a profile before starting. The profile determines default enforcement beh
 
 ```bash
 # Monitor mode — audit only, good for initial evaluation
-vanguard start --profile monitor --server "npx -y @modelcontextprotocol/server-filesystem /var/data"
+vanguard start --profile monitor --server "npx -y @modelcontextprotocol/server-filesystem@2.4.3 /var/data"
 
 # Balanced mode — default OSS behavior (recommended for developers)
-vanguard start --profile balanced --server "npx -y @modelcontextprotocol/server-filesystem /var/data"
+vanguard start --profile balanced --server "npx -y @modelcontextprotocol/server-filesystem@2.4.3 /var/data"
 
 # Strict mode — higher enforcement (validate against your workflow before live use)
-vanguard start --profile strict --server "npx -y @modelcontextprotocol/server-filesystem /var/data"
+vanguard start --profile strict --server "npx -y @modelcontextprotocol/server-filesystem@2.4.3 /var/data"
 ```
 
 Environment variables override profile defaults:
@@ -75,7 +75,7 @@ This runs strict profile but disables semantic scoring (useful if no backend is 
 To wrap a local MCP server, use the `start` command:
 
 ```bash
-vanguard start --profile balanced --server "npx -y @modelcontextprotocol/server-filesystem /var/data"
+vanguard start --profile balanced --server "npx -y @modelcontextprotocol/server-filesystem@2.4.3 /var/data"
 ```
 
 The stdio transport accepts newline-delimited JSON-RPC frames. `Content-Length`-framed input is not supported; if a client sends that framing, McpVanguard returns an invalid-request error, audits the rejection, and closes the proxy session instead of waiting on an incomplete body.
@@ -85,7 +85,7 @@ The stdio transport accepts newline-delimited JSON-RPC frames. `Content-Length`-
 To expose Vanguard as an internet-reachable security gateway (e.g., on Railway), use the `sse` command:
 
 ```bash
-vanguard sse --profile balanced --server "npx -y @modelcontextprotocol/server-filesystem /var/data" --port 8080
+vanguard sse --profile balanced --server "npx -y @modelcontextprotocol/server-filesystem@2.4.3 /var/data" --port 8080
 ```
 
 ### Safe Hosted Baseline
@@ -94,14 +94,16 @@ For public or non-loopback bindings such as `0.0.0.0`, treat transport authentic
 
 ```bash
 export VANGUARD_API_KEY="replace-with-a-long-random-secret"
-vanguard sse --profile strict --host 0.0.0.0 --port 8080 --server "npx -y @modelcontextprotocol/server-filesystem /var/data"
+vanguard sse --profile strict --host 0.0.0.0 --port 8080 --server "npx -y @modelcontextprotocol/server-filesystem@2.4.3 /var/data"
 ```
 
-`strict` profile is deployment-safe by default on hosted transports:
+### Hosted Origin migration (unreleased source changes)
 
-Origin policy applies to every hosted HTTP/SSE profile. A request that includes an Origin header is accepted only
-when it matches an entry in VANGUARD_ALLOWED_ORIGINS. With an empty allowlist, requests carrying Origin are
-rejected. Requests without Origin remain allowed unless VANGUARD_REQUIRE_ORIGIN=true.
+Before upgrading, configure exact browser origins, for example
+`VANGUARD_ALLOWED_ORIGINS=https://console.example.org`. Every hosted profile
+rejects supplied origins outside the list, including when the list is empty.
+Origin validation does not replace authentication. Clients omitting Origin
+are accepted by this check unless origin presence is required.
 
 Strict mode requires Origin by default when an allowlist is configured, unless that setting is explicitly overridden.
 

@@ -24,7 +24,7 @@ node = shutil.which("node")
 entry = None
 EXPECTED_PYTHON_VERSION = "3.12.14"
 EXPECTED_NODE_VERSION = "v24.22.1"
-EXPECTED_FILESYSTEM_VERSION = "2.4.2"
+EXPECTED_FILESYSTEM_VERSION = "2.4.3"
 
 
 def stop_owned_process(process):
@@ -87,8 +87,8 @@ def mcpvanguard_identity():
         )
 
     distribution = matches[0]
-    if distribution.version != "2.2.3":
-        raise RuntimeError(f"This filesystem evaluation kit is pinned to mcp-vanguard==2.2.3; found {distribution.version}")
+    if distribution.version != "2.2.4":
+        raise RuntimeError(f"This filesystem evaluation kit is pinned to mcp-vanguard==2.2.4; found {distribution.version}")
     files = distribution.files
     if not files:
         raise RuntimeError("The installed mcp-vanguard distribution has no file manifest")
@@ -149,8 +149,8 @@ def python_lock_identity(lock_path):
             if name in locked:
                 raise RuntimeError(f"Duplicate Python package in lock file: {name}")
             locked[name] = match.group(2)
-    if not locked or locked.get("mcp-vanguard") != "2.2.3":
-        raise RuntimeError("Python lock must pin mcp-vanguard==2.2.3")
+    if not locked or locked.get("mcp-vanguard") != "2.2.4":
+        raise RuntimeError("Python lock must pin mcp-vanguard==2.2.4")
     for name, expected in locked.items():
         try:
             actual = importlib.metadata.version(name)
