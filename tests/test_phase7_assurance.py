@@ -6,12 +6,34 @@ Tests Risk Modeling, Active Attestation, and SBOM Integrity.
 
 import pytest
 import time
+from types import SimpleNamespace
 from core.risk import RiskEngine, EnforcementLevel
 from core import capability_fingerprint
 from core import server_integrity
 
+
 @pytest.fixture
-def risk_engine():
+def risk_clock(monkeypatch):
+    """Keep score penalties deterministic while testing recovery separately."""
+    class Clock:
+        now = time.monotonic()
+
+        def monotonic(self):
+            return self.now
+
+        def advance(self, seconds):
+            self.now += seconds
+
+    clock = Clock()
+    monkeypatch.setattr(
+        "core.risk.time",
+        SimpleNamespace(monotonic=clock.monotonic, time=time.time),
+    )
+    return clock
+
+
+@pytest.fixture
+def risk_engine(risk_clock):
     engine = RiskEngine.get_instance()
     # Reset states for testing
     engine._states.clear()
@@ -41,15 +63,25 @@ def test_risk_score_calculation(risk_engine):
 
     # Penalty: SBOM mismatch (-15) -> Score 10 (triggers BLOCK as score <= 10.0)
     risk_engine.record_event(sid, srv, "SBOM_MISMATCH")
-    # A small amount of wall-clock recovery can occur before this read; the
-    # assertion is about the four event penalties, not scheduler timing.
-    assert risk_engine.get_score(sid, srv) == pytest.approx(10.0, abs=0.001)
+    assert risk_engine.get_score(sid, srv) == 10.0
     assert risk_engine.get_enforcement(sid, srv) == EnforcementLevel.BLOCK
 
     # One more hit to confirm deep block
     risk_engine.record_event(sid, srv, "RULE_WARN")
     assert risk_engine.get_score(sid, srv) < 10.0
     assert risk_engine.get_enforcement(sid, srv) == EnforcementLevel.BLOCK
+
+
+def test_risk_score_recovers_over_elapsed_time(risk_engine, risk_clock):
+    risk_engine.record_event("sess-recovery", "srv-recovery", "RULE_BLOCK")
+    risk_clock.advance(0.015)
+
+    expected_recovery = 5.0 * 0.015 / 3600.0
+    assert risk_engine.get_score("sess-recovery", "srv-recovery") == pytest.approx(
+        80.0 + expected_recovery,
+        abs=1e-10,
+    )
+
 
 def test_capability_attestation_drift():
     pinned = {
