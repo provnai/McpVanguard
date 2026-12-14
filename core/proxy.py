@@ -272,6 +272,12 @@ class ProxyConfig:
             if value.strip()
         ]
 
+        # Additional protocol extension methods require an explicit operator allowlist.
+        self.allowed_mcp_extension_methods: list[str] = [
+            value.strip()
+            for value in os.getenv("VANGUARD_MCP_EXTENSION_METHODS", "").split(",")
+            if value.strip()
+        ]
         # ---- Profile-aware fields (defaults here; profile may override) ----
         # Fail-closed for L2 semantic scoring (strict: always true).
         self.semantic_fail_closed: bool = os.getenv("VANGUARD_SEMANTIC_FAIL_CLOSED", "false").lower() == "true"
@@ -1413,7 +1419,7 @@ class VanguardProxy:
                 has_result = "result" in raw_message
                 has_error = "error" in raw_message
                 response_payload = raw_message.get("result")
-                envelope_error = self._validate_upstream_jsonrpc_envelope(raw_message)
+                envelope_error = self._validate_jsonrpc_envelope(raw_message)
                 valid_response = envelope_error is None and has_result != has_error
                 if server_request_method == "roots/list" and has_result:
                     roots = response_payload.get("roots") if isinstance(response_payload, dict) else None
@@ -1453,6 +1459,29 @@ class VanguardProxy:
                 await self._write_to_server(json.dumps(raw_message))
                 continue
 
+            envelope_error = self._validate_jsonrpc_envelope(
+                raw_message,
+                allow_null_params=True,
+            )
+            if envelope_error:
+                self._stats["total"] += 1
+                self._stats["blocked"] += 1
+                telemetry.metrics.record_status("blocked")
+                method_hint = raw_message.get("method")
+                self._log_audit_event(
+                    direction="agent→server",
+                    method=method_hint if isinstance(method_hint, str) else None,
+                    action="BLOCK",
+                    rule_id="VANGUARD-MCP-JSONRPC-INVALID",
+                    blocked_reason=f"Invalid inbound JSON-RPC envelope: {envelope_error}.",
+                )
+                response_id = request_id if self._jsonrpc_id_is_valid(request_id) else None
+                await self._write_to_agent(json.dumps({
+                    "jsonrpc": "2.0",
+                    "id": response_id,
+                    "error": {"code": -32600, "message": "Invalid Request: invalid JSON-RPC 2.0 envelope."},
+                }))
+                continue
             method = raw_message.get("method", "")
             if not isinstance(method, str):
                 await self._write_to_agent(json.dumps({
@@ -1482,7 +1511,11 @@ class VanguardProxy:
                     }))
                     continue
 
-            from core.protocol_compat import unsupported_method_response, unsupported_protocol_reason
+            from core.protocol_compat import (
+                unsupported_method_response,
+                unsupported_protocol_reason,
+                unrecognized_client_method_reason,
+            )
             unsupported_reason = unsupported_protocol_reason(self.config.protocol_profile, method)
             if unsupported_reason:
                 self._stats["total"] += 1
@@ -1496,11 +1529,33 @@ class VanguardProxy:
                     rule_id="VANGUARD-MCP-PROTOCOL-UNSUPPORTED",
                     blocked_reason=unsupported_reason,
                 )
-                await self._write_to_agent(
-                    json.dumps(unsupported_method_response(request_id, unsupported_reason))
-                )
+                if request_id is not None:
+                    await self._write_to_agent(
+                        json.dumps(unsupported_method_response(request_id, unsupported_reason))
+                    )
                 continue
 
+            method_gate_reason = unrecognized_client_method_reason(
+                method,
+                self.config.allowed_mcp_extension_methods,
+            )
+            if method_gate_reason:
+                self._stats["total"] += 1
+                self._stats["blocked"] += 1
+                telemetry.metrics.record_status("blocked")
+                self._log_audit_event(
+                    direction="agent→server",
+                    method=method,
+                    tool_name=tool_name,
+                    action="BLOCK",
+                    rule_id="VANGUARD-MCP-METHOD-UNSUPPORTED",
+                    blocked_reason=method_gate_reason,
+                )
+                if request_id is not None:
+                    await self._write_to_agent(
+                        json.dumps(unsupported_method_response(request_id, method_gate_reason))
+                    )
+                continue
             # 0. OAuth 2.1 Scope Enforcement (RFC 6750)
             if method == "tools/call" and tool_name:
                 required_scope = required_scope_for_tool(tool_name)
@@ -1832,7 +1887,7 @@ class VanguardProxy:
                 telemetry.metrics.record_status("blocked")
                 break
 
-            envelope_error = self._validate_upstream_jsonrpc_envelope(envelope)
+            envelope_error = self._validate_jsonrpc_envelope(envelope)
             if envelope_error:
                 self._stats["blocked"] += 1
                 self._log_audit_event(
@@ -2276,8 +2331,10 @@ class VanguardProxy:
         )
 
     @classmethod
-    def _validate_upstream_jsonrpc_envelope(cls, envelope: Any) -> str | None:
-        """Return a reason when an upstream MCP JSON-RPC envelope is invalid."""
+    def _validate_jsonrpc_envelope(
+        cls, envelope: Any, *, allow_null_params: bool = False
+    ) -> str | None:
+        """Return a reason when an MCP JSON-RPC request, notification, or response is invalid."""
         if not isinstance(envelope, dict):
             return "the top-level value must be an object"
         if envelope.get("jsonrpc") != "2.0":
@@ -2295,7 +2352,12 @@ class VanguardProxy:
                 return "method must be a non-empty string"
             if "id" in envelope and not cls._jsonrpc_id_is_valid(envelope["id"]):
                 return "id must be a correlatable MCP string or integer"
-            if "params" in envelope and not isinstance(envelope["params"], dict):
+            # Some client SDK transports serialize omitted optional params as
+            # null. Permit that compatibility form only on client ingress.
+            params = envelope.get("params")
+            if "params" in envelope and not (
+                allow_null_params and params is None
+            ) and not isinstance(params, dict):
                 return "params must be an object"
             return None
 

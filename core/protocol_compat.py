@@ -58,6 +58,36 @@ UNSUPPORTED_2026_METHODS = frozenset(
 )
 
 
+# Methods an MCP client may send to the connected server. This boundary is
+# direction-specific: roots/list and sampling/createMessage are server-to-client
+# requests and are governed by the separate server-request allowlist in the proxy.
+SUPPORTED_CLIENT_REQUEST_METHODS = frozenset(
+    {
+        "initialize",
+        "ping",
+        "tools/list",
+        "tools/call",
+        "resources/list",
+        "resources/templates/list",
+        "resources/read",
+        "prompts/list",
+        "prompts/get",
+        "completion/complete",
+        "logging/setLevel",
+        "server/discover",
+    }
+)
+
+SUPPORTED_CLIENT_NOTIFICATION_METHODS = frozenset(
+    {
+        "notifications/initialized",
+        "notifications/cancelled",
+        "notifications/progress",
+        "notifications/roots/list_changed",
+    }
+)
+
+
 def resolve_protocol_profile(value: str | None = None) -> str:
     """Return a validated protocol profile, defaulting to legacy stateful."""
 
@@ -134,6 +164,24 @@ def unsupported_protocol_reason(profile: str, method: str) -> str | None:
             "profile; the request was not forwarded."
         )
     return None
+
+
+def unrecognized_client_method_reason(
+    method: str,
+    allowed_extensions: Sequence[str] = (),
+) -> str | None:
+    """Fail closed for unknown client methods unless explicitly allowlisted."""
+    if (
+        method in SUPPORTED_CLIENT_REQUEST_METHODS
+        or method in SUPPORTED_CLIENT_NOTIFICATION_METHODS
+    ):
+        return None
+    if method in allowed_extensions:
+        return None
+    return (
+        f"MCP client method {method!r} is not supported or explicitly allowlisted; "
+        "the request was not forwarded."
+    )
 
 
 def stateless_request_issues(

@@ -759,19 +759,100 @@ class RulesEngine:
         with self._rules_lock:
             return self._check_safe_zones_list(message, self.safe_zones)
 
+    @staticmethod
+    def _resource_safe_zone_block(uri: str, reason: str) -> InspectionResult:
+        return InspectionResult.block(
+            reason=reason,
+            layer=1,
+            rule_matches=[
+                RuleMatch(
+                    rule_id="VANGUARD-RESOURCE-SAFEZONE-001",
+                    rule_name="File resource Safe Zone",
+                    severity=RuleSeverity.CRITICAL,
+                    action=RuleAction.BLOCK,
+                    matched_field="params.uri",
+                    matched_value=uri[:200],
+                    message=reason,
+                )
+            ],
+        )
+
     def _check_safe_zones_list(self, message: dict, zones: list[SafeZone]) -> Optional[InspectionResult]:
         """
-        Verify tool arguments against defined Safe Zones (Jails).
+        Verify path-bearing MCP requests against defined Safe Zones (Jails).
         Returns a BLOCK InspectionResult if a breach is detected.
         """
-        # Identify tool calls regardless of strictly formatted "tools/call" method
+        # Identify tool calls regardless of strictly formatted "tools/call" method.
+        # File resources use their own URI field, so adapt them to the same explicit
+        # Safe Zone model using a reserved read_resource policy name.
         params = message.get("params") or {}
         if not isinstance(params, dict):
             params = {}
+        resource_file_read = False
+        resource_uri = params.get("uri")
         tool_name = params.get("name")
         args = params.get("arguments") or {}
         if not isinstance(args, dict):
             args = {}
+
+        if message.get("method") == "resources/read" and isinstance(resource_uri, str):
+            try:
+                parsed_uri = urllib.parse.urlsplit(resource_uri)
+            except ValueError:
+                parsed_uri = None
+            if parsed_uri is not None and parsed_uri.scheme.casefold() == "file":
+                resource_file_read = True
+                if (
+                    parsed_uri.netloc.casefold() not in {"", "localhost"}
+                    or parsed_uri.query
+                    or parsed_uri.fragment
+                ):
+                    return self._resource_safe_zone_block(
+                        resource_uri,
+                        "File resource URI has an unsupported authority, query, or fragment.",
+                    )
+                if stdlib_re.search(r"%(?![0-9A-Fa-f]{2})", parsed_uri.path):
+                    return self._resource_safe_zone_block(
+                        resource_uri,
+                        "File resource URI contains a malformed percent escape.",
+                    )
+                try:
+                    resource_path = urllib.parse.unquote(parsed_uri.path, errors="strict")
+                except (UnicodeDecodeError, ValueError):
+                    return self._resource_safe_zone_block(
+                        resource_uri,
+                        "File resource URI contains invalid path encoding.",
+                    )
+                if not resource_path or "\x00" in resource_path:
+                    return self._resource_safe_zone_block(
+                        resource_uri,
+                        "File resource URI has an empty or invalid path.",
+                    )
+                if resource_path.startswith(("//", "\\\\")):
+                    return self._resource_safe_zone_block(
+                        resource_uri,
+                        "File resource URI must not address a network or UNC path.",
+                    )
+                if os.name == "nt":
+                    if (
+                        len(resource_path) >= 3
+                        and resource_path[0] == "/"
+                        and resource_path[1].isalpha()
+                        and resource_path[2] == ":"
+                    ):
+                        resource_path = resource_path[1:]
+                    if not stdlib_re.match(r"^[A-Za-z]:[\\/]", resource_path):
+                        return self._resource_safe_zone_block(
+                            resource_uri,
+                            "File resource URI must use an absolute Windows drive path.",
+                        )
+                elif not resource_path.startswith("/"):
+                    return self._resource_safe_zone_block(
+                        resource_uri,
+                        "File resource URI must use an absolute path.",
+                    )
+                tool_name = "read_resource"
+                args = {"path": resource_path}
 
         # Fallback for non-standard formats (e.g. from custom clients)
         if not tool_name:
@@ -787,8 +868,17 @@ class RulesEngine:
 
         # Find any safe zones for this tool
         canonical_tool_name = normalize_tool_name(tool_name)
-        relevant_zones = [z for z in zones if normalize_tool_name(z.tool) == canonical_tool_name]
+        relevant_zones = [
+            z for z in zones
+            if normalize_tool_name(z.tool) == canonical_tool_name
+            and (not resource_file_read or bool(z.allowed_prefixes))
+        ]
         if not relevant_zones:
+            if resource_file_read:
+                return self._resource_safe_zone_block(
+                    resource_uri,
+                    "File resource reads require a non-empty Safe Zone for tool read_resource.",
+                )
             return None
 
         for key, requested_value in self._iter_path_candidates(args):
@@ -821,6 +911,11 @@ class RulesEngine:
                     break
 
             if not allowed:
+                if resource_file_read:
+                    return self._resource_safe_zone_block(
+                        resource_uri,
+                        f"File resource URI path '{requested_path}' is outside configured Safe Zones.",
+                    )
                 logger.warning(f"SAFE ZONE BREACH: Tool '{tool_name}' attempted to access '{requested_path}' outside of allowed zones.")
                 allowed_summary = ", ".join(prefix for zone in relevant_zones for prefix in zone.allowed_prefixes)
                 return InspectionResult.block(
