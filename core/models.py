@@ -8,6 +8,7 @@ from typing import Any, Literal, Optional, Union
 from pydantic import BaseModel, Field
 import time
 import uuid
+import unicodedata
 import platform
 
 
@@ -170,7 +171,7 @@ class AuditEvent(BaseModel):
     tool_capabilities: list[str] = Field(default_factory=list)
     auth_warnings: list[str] = Field(default_factory=list)
 
-    def to_log_line(self, format: str = "text") -> str:
+    def to_log_line(self, format: str = "json") -> str:
         if format == "json":
             # Keep legacy JSON audit output unchanged when no stateless trace
             # context is present; the field is additive only when populated.
@@ -191,7 +192,11 @@ class AuditEvent(BaseModel):
         tool = f" [{self.tool_name}]" if self.tool_name else ""
         reason = f" — {self.blocked_reason}" if self.blocked_reason else ""
         layer = f" (Layer {self.layer_triggered})" if self.layer_triggered else ""
-        return f"[{ts}] {tag:<9} {layer:<10} | {self.session_id[:8]} | {self.direction}{principal}{srv}{prof}{risk}{tool}{reason}"
+        line = f"[{ts}] {tag:<9} {layer:<10} | {self.session_id[:8]} | {self.direction}{principal}{srv}{prof}{risk}{tool}{reason}"
+        return "".join(
+            " " if unicodedata.category(char) in {"Cc", "Zl", "Zp"} else char
+            for char in line
+        )
 
 
 # ---------------------------------------------------------------------------

@@ -465,7 +465,7 @@ def _audit_auth_finding(
             rule_id="VANGUARD-AUTH-CLAIMS",
             blocked_reason=reason,
             auth_warnings=warnings,
-        ).to_log_line(format=os.getenv("VANGUARD_AUDIT_FORMAT", "text").lower())
+        ).to_log_line(format=os.getenv("VANGUARD_AUDIT_FORMAT", "json").lower())
     )
 
 
@@ -667,7 +667,7 @@ def _audit_routing_header_finding(
             action="BLOCK",
             rule_id="VANGUARD-MCP-ROUTING-HEADER",
             blocked_reason=reason,
-        ).to_log_line(format=os.getenv("VANGUARD_AUDIT_FORMAT", "text").lower())
+        ).to_log_line(format=os.getenv("VANGUARD_AUDIT_FORMAT", "json").lower())
     )
 
 
@@ -687,7 +687,7 @@ def _audit_protocol_compat_finding(
             action="BLOCK",
             rule_id="VANGUARD-MCP-PROTOCOL-UNSUPPORTED",
             blocked_reason=reason,
-        ).to_log_line(format=os.getenv("VANGUARD_AUDIT_FORMAT", "text").lower())
+        ).to_log_line(format=os.getenv("VANGUARD_AUDIT_FORMAT", "json").lower())
     )
 
 

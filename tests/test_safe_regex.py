@@ -1,24 +1,25 @@
 import importlib
-import importlib.util
 import sys
 import types
 
 import pytest
 
 from core import safe_regex
+from core.rules_engine import Rule
 
 
-def test_safe_regex_forced_python_backend(monkeypatch):
+def test_python_backend_override_cannot_enable_backtracking(monkeypatch):
     monkeypatch.setenv("VANGUARD_REGEX_ENGINE", "python")
     module = importlib.reload(safe_regex)
     try:
-        assert module.backend_name() == "python"
+        assert module.backend_name() == "re2"
+        assert module.is_re2_pattern(module.compile(r"(a+)+$"))
     finally:
         monkeypatch.delenv("VANGUARD_REGEX_ENGINE", raising=False)
         importlib.reload(safe_regex)
 
 
-def test_safe_regex_warns_when_re2_unavailable(monkeypatch, caplog):
+def test_safe_regex_requires_re2_instead_of_falling_back(monkeypatch):
     real_import_module = importlib.import_module
 
     def fake_import_module(name, package=None):
@@ -26,17 +27,11 @@ def test_safe_regex_warns_when_re2_unavailable(monkeypatch, caplog):
             raise ImportError("forced missing re2")
         return real_import_module(name, package)
 
-    monkeypatch.setenv("VANGUARD_REGEX_ENGINE", "auto")
-    monkeypatch.setattr(importlib, "import_module", fake_import_module)
-    caplog.set_level("WARNING", logger="vanguard.safe_regex")
-
-    module = importlib.reload(safe_regex)
-    try:
-        assert module.backend_name() == "python"
-        assert "falling back to Python re" in caplog.text
-    finally:
-        monkeypatch.delenv("VANGUARD_REGEX_ENGINE", raising=False)
-        importlib.reload(safe_regex)
+    with monkeypatch.context() as context:
+        context.setattr(importlib, "import_module", fake_import_module)
+        with pytest.raises(RuntimeError, match="google-re2 is required"):
+            importlib.reload(safe_regex)
+    importlib.reload(safe_regex)
 
 
 def test_safe_regex_can_bind_fake_re2_backend(monkeypatch):
@@ -65,8 +60,21 @@ def test_safe_regex_can_bind_fake_re2_backend(monkeypatch):
         importlib.reload(safe_regex)
 
 
-@pytest.mark.skipif(importlib.util.find_spec("re2") is None, reason="google-re2 not installed in test environment")
-def test_safe_regex_uses_real_re2_backend_when_available(monkeypatch):
+def test_safe_regex_matches_long_nested_quantifier_input_with_re2():
+    assert safe_regex.backend_name() == "re2"
+    rule = Rule(
+        {
+            "id": "LONG-INPUT-TEST",
+            "description": "Bounded regex matching regression",
+            "pattern": r"(a+)+$",
+        },
+        "test.yaml",
+    )
+    assert rule._safe_search("a" * 40000 + "!") is False
+    assert rule._safe_search("ordinary benign command") is False
+
+
+def test_safe_regex_uses_real_re2_backend(monkeypatch):
     monkeypatch.delenv("VANGUARD_REGEX_ENGINE", raising=False)
     module = importlib.reload(safe_regex)
     try:

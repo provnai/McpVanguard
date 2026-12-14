@@ -140,8 +140,8 @@ class ProxyConfig:
         self.expose_block_reason: bool = os.getenv("VANGUARD_EXPOSE_BLOCK_REASON", "false").lower() == "true"
         # Maximum string length allowed in incoming tool calls (prevents memory exhaustion)
         self.max_string_len: int = int(os.getenv("VANGUARD_MAX_STRING_LEN", "65536"))  # 64 KB default
-        # Audit format: "text" (human-readable) or "json" (SIEM ingest)
-        self.audit_format: str = os.getenv("VANGUARD_AUDIT_FORMAT", "text").lower()
+        # JSON preserves fields and prevents user-controlled values forging lines.
+        self.audit_format: str = os.getenv("VANGUARD_AUDIT_FORMAT", "json").lower()
         # Runtime receipt_v1 JSONL emission for mcp-receipt. Disabled by default.
         self.receipts_enabled: bool = os.getenv("VANGUARD_RECEIPTS_ENABLED", "false").lower() == "true"
         self.receipt_log_file: str = os.getenv("VANGUARD_RECEIPT_LOG_FILE", "receipts.jsonl")
