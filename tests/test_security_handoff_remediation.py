@@ -64,17 +64,17 @@ def test_official_filesystem_profile_covers_path_tools_and_multiple_paths():
         "read_file": {"path": "/workspace/input.txt"},
         "read_media_file": {"path": "/workspace/image.png"},
         "read_multiple_files": {"paths": ["/workspace/a.txt", "/workspace/b.txt"]},
-        "write_file": {"path": "/workspace/output.txt"},
-        "append_file": {"path": "/workspace/output.txt"},
-        "edit_file": {"path": "/workspace/output.txt"},
-        "create_directory": {"path": "/workspace/new-dir"},
+        "write_file": {"path": "/workspace/output/output.txt"},
+        "append_file": {"path": "/workspace/output/output.txt"},
+        "edit_file": {"path": "/workspace/output/output.txt"},
+        "create_directory": {"path": "/workspace/output/new-dir"},
         "list_directory": {"path": "/workspace"},
         "list_directory_with_sizes": {"path": "/workspace"},
         "directory_tree": {"path": "/workspace"},
         "search_files": {"path": "/workspace"},
         "get_file_info": {"path": "/workspace/input.txt"},
-        "move_file": {"source": "/workspace/a.txt", "destination": "/workspace/b.txt"},
-        "copy_file": {"source": "/workspace/a.txt", "destination": "/workspace/b.txt"},
+        "move_file": {"source": "/workspace/a.txt", "destination": "/workspace/output/b.txt"},
+        "copy_file": {"source": "/workspace/a.txt", "destination": "/workspace/output/b.txt"},
     }
 
     def inspect(tool_name, arguments, request_id):
@@ -103,11 +103,133 @@ def test_official_filesystem_profile_covers_path_tools_and_multiple_paths():
     for tool_name in ("move_file", "copy_file"):
         blocked_source = inspect(
             tool_name,
-            {"source": "/outside/a.txt", "destination": "/workspace/b.txt"},
+            {"source": "/outside/a.txt", "destination": "/workspace/output/b.txt"},
             200,
         )
         assert not blocked_source.allowed, tool_name
         assert any(match.rule_id == "VANGUARD-SAFEZONE-001" for match in blocked_source.rule_matches)
+
+        blocked_destination = inspect(
+            tool_name,
+            {"source": "/workspace/a.txt", "destination": "/workspace/b.txt"},
+            201,
+        )
+        assert not blocked_destination.allowed, tool_name
+        assert any(match.rule_id == "VANGUARD-SAFEZONE-001" for match in blocked_destination.rule_matches)
+
+
+def test_packaged_safe_zones_cover_current_and_namespaced_filesystem_tools():
+    engine = RulesEngine(rules_dir="rules")
+
+    def inspect(tool_name, arguments, request_id):
+        return engine.check({
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "method": "tools/call",
+            "params": {"name": tool_name, "arguments": arguments},
+        })
+
+    cases = [
+        ("read_text_file", {"path": "/outside/secret.txt"}),
+        ("read_media_file", {"path": "/outside/image.png"}),
+        ("read_multiple_files", {"paths": ["/workspace/a.txt", "/outside/secret.txt"]}),
+        ("get_file_info", {"path": "/outside/secret.txt"}),
+        ("append_file", {"path": "/workspace/input.txt"}),
+        ("edit_file", {"path": "/workspace/input.txt"}),
+        ("create_directory", {"path": "/workspace/input/new"}),
+        ("list_directory_with_sizes", {"path": "/outside"}),
+        ("directory_tree", {"path": "/outside"}),
+        ("search_files", {"path": "/outside"}),
+        ("fs__read_text_file", {"path": "/outside/secret.txt"}),
+        ("fs__read_file_v2", {"path": "/outside/secret.txt"}),
+        ("filesystem.read_text_file", {"path": "/outside/secret.txt"}),
+        ("mcp.filesystem.read_multiple_files", {"paths": ["/outside/secret.txt"]}),
+        ("vendor__edit_file", {"path": "/workspace/input.txt"}),
+        ("filesystem__copy_file", {"source": "/workspace/a.txt", "destination": "/workspace/b.txt"}),
+    ]
+
+    for request_id, (tool_name, arguments) in enumerate(cases, start=1):
+        result = inspect(tool_name, arguments, request_id)
+        assert not result.allowed, (tool_name, arguments)
+        assert any(match.rule_id == "VANGUARD-SAFEZONE-001" for match in result.rule_matches), tool_name
+
+    assert inspect("fs__read_text_file", {"path": "/workspace/input.txt"}, 100).allowed
+    assert inspect("filesystem.edit_file", {"path": "/workspace/output/report.txt"}, 101).allowed
+    assert inspect(
+        "filesystem__copy_file",
+        {"source": "/workspace/input.txt", "destination": "/workspace/output/copy.txt"},
+        102,
+    ).allowed
+
+
+def test_packaged_safe_zones_apply_to_file_resource_reads():
+    engine = RulesEngine(rules_dir="rules")
+    if os.name == "nt":
+        allowed_uri = "file:///C:/mcp-workspace/safe.txt"
+        denied_uri = "file:///C:/outside/secret.txt"
+    else:
+        allowed_uri = "file:///workspace/safe.txt"
+        denied_uri = "file:///outside/secret.txt"
+
+    def inspect(uri, request_id):
+        return engine.check({
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "method": "resources/read",
+            "params": {"uri": uri},
+        })
+
+    assert inspect(allowed_uri, 1).allowed
+    denied = inspect(denied_uri, 2)
+    assert not denied.allowed
+    assert denied.rule_matches[0].rule_id == "VANGUARD-RESOURCE-SAFEZONE-001"
+
+
+def test_exact_filesystem_tool_zone_overrides_shared_alias_fallback():
+    engine = RulesEngine(rules_dir="rules")
+    engine.safe_zones = [
+        SafeZone(tool="write_file", allowed_prefixes=["/workspace/output"]),
+        SafeZone(tool="append_file", allowed_prefixes=["/workspace/logs"]),
+    ]
+
+    def inspect(tool_name, path):
+        return engine.check({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": tool_name, "arguments": {"path": path}},
+        })
+
+    assert inspect("append_file", "/workspace/logs/a.log").allowed
+    assert inspect("fs__append_file", "/workspace/logs/a.log").allowed
+    assert not inspect("append_file", "/workspace/output/a.log").allowed
+    assert inspect("write_file", "/workspace/output/a.log").allowed
+    assert not inspect("write_file", "/workspace/logs/a.log").allowed
+
+
+def test_safe_zone_explicit_empty_argument_roots_fail_closed():
+    engine = RulesEngine(rules_dir="rules")
+    engine.safe_zones = [
+        SafeZone(
+            tool="copy_file",
+            allowed_prefixes=[],
+            allowed_prefixes_by_key={
+                "source": ["/workspace"],
+                "destination": [],
+            },
+        )
+    ]
+    result = engine.check({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+            "name": "copy_file",
+            "arguments": {"source": "/workspace/input.txt", "destination": "/workspace/output.txt"},
+        },
+    })
+    assert not result.allowed
+    assert result.rule_matches[0].rule_id == "VANGUARD-SAFEZONE-001"
 
 
 def test_scope_resolution_canonicalizes_tool_case_and_version_aliases():

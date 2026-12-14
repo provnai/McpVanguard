@@ -10,27 +10,55 @@ Safe Zones do not confine the upstream process or cover every way a tool can acc
 which paths or tool names are appropriate for your server. Configure the file for the
 upstream server you actually run before relying on path checks.
 
-The repository ships with conservative example paths:
+The packaged example policy uses conservative workspace roots:
 
 ```yaml
-- tool: "read_file"
+- tool: read_file
   allowed_prefixes:
-    - "/workspace"
-    - "C:\\mcp-workspace"
+    - /workspace
+    - 'C:\mcp-workspace'
   max_entropy: 7.0
   recursive: true
 
-- tool: "write_file"
+- tool: read_resource
   allowed_prefixes:
-    - "/workspace/output"
-    - "C:\\mcp-workspace\\output"
+    - /workspace
+    - 'C:\mcp-workspace'
   recursive: true
 
-- tool: "list_directory"
+- tool: write_file
   allowed_prefixes:
-    - "/workspace"
-    - "C:\\mcp-workspace"
-  recursive: false
+    - /workspace/output
+    - 'C:\mcp-workspace\output'
+  recursive: true
+
+- tool: list_directory
+  allowed_prefixes:
+    - /workspace
+    - 'C:\mcp-workspace'
+  recursive: true
+
+- tool: copy_file
+  allowed_prefixes: []
+  allowed_prefixes_by_key:
+    source:
+      - /workspace
+      - 'C:\mcp-workspace'
+    destination:
+      - /workspace/output
+      - 'C:\mcp-workspace\output'
+  recursive: true
+
+- tool: move_file
+  allowed_prefixes: []
+  allowed_prefixes_by_key:
+    source:
+      - /workspace
+      - 'C:\mcp-workspace'
+    destination:
+      - /workspace/output
+      - 'C:\mcp-workspace\output'
+  recursive: true
 ```
 
 These paths are examples, not universal defaults for every project. If your MCP server is allowed to work in `C:\Users\alice\project` or `/srv/app`, update `rules/safe_zones.yaml` before enforcing traffic.
@@ -46,8 +74,17 @@ alias and checks each item in `read_multiple_files.paths`.
 
 For a disposable trial, keep the gateway configuration outside the server roots.
 Set the read and listing tools to your input directory. Set write, append, edit,
-create, move and copy tools to a separate output directory. Keep the input
-directory read-only on the server where possible. Use absolute paths.
+and create tools to a separate output directory. The profile gives copy and move
+separate source and destination roots: read from the input workspace and write to
+the output directory. Keep the input directory read-only on the server where
+possible. Use absolute paths.
+
+When no exact zone exists for a tool, the engine groups documented official
+filesystem aliases under the read, write, and listing policies. An exact zone
+for a specific tool takes precedence, so operators can give aliases different
+roots when needed. A namespaced name such as `fs__read_text_file` or
+`filesystem.read_text_file` matches the exact final tool name first. Add an
+explicit Safe Zone for custom tools and their actual path argument keys.
 
 In an earlier Windows trial with server 2.4.2 and Node 24.22.1 the 16-tool discovery response alone
 exceeded the default cumulative 10 KiB session budget. For that short trial,
@@ -62,13 +99,15 @@ VANGUARD_MODE=enforce
 more data through. Choose a limit for your workflow. A BEH-004 response block
 can occur after an upstream write. Check the resulting state before retrying.
 
-This profile covers routed tool calls only. It does not
-apply Safe Zones to `resources/read`, and it cannot distinguish source from
-destination permissions for `move_file` or `copy_file`. Keep the upstream
-filesystem server's own allowed-directory settings and operating-system
+This profile covers routed tool calls and local `file://` `resources/read`
+requests. Those resource requests are checked against the `read_resource` roots.
+Other URI schemes are not interpreted as local filesystem paths. Keep the
+upstream filesystem server's own allowed-directory settings and operating-system
 permissions in place; use its read-only options when the workflow permits.
 Inspect the upstream `tools/list` result when changing server versions because
-tool names and argument schemas can change.
+tool names and argument schemas can change. Copy and move source/destination
+keys are configured separately so output writes do not inherit the wider read
+root.
 
 ### Reproduce the installed-wheel comparison
 
@@ -158,6 +197,8 @@ Hosted single-purpose tool:
 ## Important Behavior
 
 - Safe-zone blocks are deterministic and happen before semantic scoring can soften the result.
+- Documented official filesystem aliases and namespaced variants use the matching Safe Zone; custom tools still need an explicit policy.
+- `allowed_prefixes_by_key` overrides the tool-wide roots for selected argument keys. An explicitly empty override denies that key.
 - A safe-zone block is not a false positive if the requested path is outside the operator-defined perimeter.
 - If many benign requests are blocked by `VANGUARD-SAFEZONE-001`, your safe-zone file likely does not match the real MCP server workspace.
 - If no safe zones are configured for a tool, that tool falls back to the rule and policy layers.

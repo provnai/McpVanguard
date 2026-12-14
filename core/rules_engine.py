@@ -58,6 +58,62 @@ _URL_LIKE_KEYS = {
     "proxy",
     "webhook",
 }
+_SAFE_ZONE_TOOL_GROUPS = {
+    # The official filesystem server has retained read_file as a deprecated
+    # alias while exposing these current read/metadata tools.
+    "read_file": {
+        "read_file",
+        "read_text_file",
+        "read_media_file",
+        "read_multiple_files",
+        "get_file_info",
+    },
+    "write_file": {
+        "write_file",
+        "append_file",
+        "edit_file",
+        "create_directory",
+    },
+    "list_directory": {
+        "list_directory",
+        "list_directory_with_sizes",
+        "directory_tree",
+        "search_files",
+        "list_allowed_directories",
+    },
+}
+_SAFE_ZONE_TOOL_GROUP_BY_NAME = {
+    name: policy_name
+    for policy_name, names in _SAFE_ZONE_TOOL_GROUPS.items()
+    for name in names
+}
+
+
+def _safe_zone_tool_identity(value: Any) -> str:
+    """Return the exact Safe Zone name after stripping a namespace prefix.
+
+    Tool names remain opaque for other policy layers. This lets fs__read_file
+    and filesystem.read_file use a configured read_file zone without merging
+    distinct tools' permissions.
+    """
+    normalized = normalize_tool_name(value)
+    return normalized.rsplit("__", 1)[-1].rsplit(".", 1)[-1]
+
+
+def _safe_zone_policy_identity(value: Any) -> str:
+    """Return the fallback policy group for documented filesystem aliases."""
+    identity = _safe_zone_tool_identity(value)
+    return _SAFE_ZONE_TOOL_GROUP_BY_NAME.get(identity, identity)
+
+
+def _safe_zone_prefixes_for_key(zone: SafeZone, key: str) -> list[str]:
+    """Resolve path roots for a normalized argument key, falling back to the
+    tool-wide roots only when that key has no explicit override.
+    """
+    for configured_key, prefixes in zone.allowed_prefixes_by_key.items():
+        if normalize_field_key(configured_key).casefold() == key:
+            return prefixes
+    return zone.allowed_prefixes
 
 
 # ---------------------------------------------------------------------------
@@ -867,12 +923,24 @@ class RulesEngine:
             return None
 
         # Find any safe zones for this tool
-        canonical_tool_name = normalize_tool_name(tool_name)
-        relevant_zones = [
+        tool_identity = _safe_zone_tool_identity(tool_name)
+        canonical_tool_name = _safe_zone_policy_identity(tool_name)
+        # Exact per-tool zones take precedence. Only fall back to the shared
+        # filesystem role when the operator has not configured this alias
+        # separately; otherwise alias grouping would union distinct permissions.
+        exact_zones = [
             z for z in zones
-            if normalize_tool_name(z.tool) == canonical_tool_name
-            and (not resource_file_read or bool(z.allowed_prefixes))
+            if _safe_zone_tool_identity(z.tool) == tool_identity
         ]
+        if exact_zones:
+            relevant_zones = exact_zones
+        else:
+            relevant_zones = [
+                z for z in zones
+                if _safe_zone_policy_identity(z.tool) == canonical_tool_name
+            ]
+        if resource_file_read:
+            relevant_zones = [z for z in relevant_zones if bool(z.allowed_prefixes)]
         if not relevant_zones:
             if resource_file_read:
                 return self._resource_safe_zone_block(
@@ -884,14 +952,18 @@ class RulesEngine:
         for key, requested_value in self._iter_path_candidates(args):
             requested_path = Rule._stringify_for_match(requested_value)
             allowed = False
+            normalized_key = Rule._last_field_key(key)
 
             allow_create = (
-                (canonical_tool_name in {"write_file", "append_file", "create_directory"} and key == "path")
-                or (canonical_tool_name in {"copy_file", "move_file"} and key == "destination")
+                (tool_identity in {"write_file", "append_file", "create_directory"} and normalized_key == "path")
+                or (tool_identity in {"copy_file", "move_file"} and normalized_key == "destination")
             )
             for zone in relevant_zones:
+                allowed_prefixes = _safe_zone_prefixes_for_key(zone, normalized_key)
+                if not allowed_prefixes:
+                    continue
                 if check_path_jail(
-                    requested_path, zone.allowed_prefixes, recursive=zone.recursive,
+                    requested_path, allowed_prefixes, recursive=zone.recursive,
                     allow_create=allow_create,
                 ):
                     # Entropy check if restricted
@@ -917,7 +989,11 @@ class RulesEngine:
                         f"File resource URI path '{requested_path}' is outside configured Safe Zones.",
                     )
                 logger.warning(f"SAFE ZONE BREACH: Tool '{tool_name}' attempted to access '{requested_path}' outside of allowed zones.")
-                allowed_summary = ", ".join(prefix for zone in relevant_zones for prefix in zone.allowed_prefixes)
+                allowed_summary = ", ".join(
+                    prefix
+                    for zone in relevant_zones
+                    for prefix in _safe_zone_prefixes_for_key(zone, normalized_key)
+                )
                 return InspectionResult.block(
                     reason=f"Access denied: Path '{requested_path}' is outside the authorized Safe Zone for tool '{tool_name}'.",
                     layer=1,
