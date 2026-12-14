@@ -16,7 +16,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
-from core.cli import app
+from core.cli import _can_initialize_rules_directory, app
 from core import capability_fingerprint, provenance
 from core import server_integrity
 from core import signing
@@ -198,6 +198,25 @@ def test_vanguard_init_preserves_existing_safe_zones_while_repairing(tmp_path, m
 
     assert RulesEngine(rules_dir=str(rules_path)).rule_count > 0
 
+
+def test_init_directory_guard_rejects_dangling_symlink(tmp_path, monkeypatch):
+    """A dangling symlink is not a missing rules directory that init may populate."""
+    rules_path = tmp_path / "dangling-rules"
+    original_exists = Path.exists
+    original_is_symlink = Path.is_symlink
+
+    monkeypatch.setattr(
+        Path,
+        "exists",
+        lambda path: False if path == rules_path else original_exists(path),
+    )
+    monkeypatch.setattr(
+        Path,
+        "is_symlink",
+        lambda path: True if path == rules_path else original_is_symlink(path),
+    )
+
+    assert _can_initialize_rules_directory(rules_path) is False
 
 def test_vanguard_init_custom_rules_dir_is_used_by_info(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)

@@ -729,9 +729,12 @@ def sign_rules(
 
 def _can_initialize_rules_directory(rules_path: Path) -> bool:
     """Return whether init can safely populate a missing or previously generated rules directory."""
+    # Check symlinks before exists(): a dangling symlink reports exists() == False.
+    if rules_path.is_symlink():
+        return False
     if not rules_path.exists():
         return True
-    if rules_path.is_symlink() or not rules_path.is_dir():
+    if not rules_path.is_dir():
         return False
     entries = list(rules_path.iterdir())
     return all(
