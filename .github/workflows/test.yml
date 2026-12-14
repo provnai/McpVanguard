@@ -49,6 +49,12 @@ jobs:
           pip install dist/*.whl
           cd "$(mktemp -d)"
           vanguard --help
+          vanguard init --rules-dir ./rules
+          vanguard info --rules-dir ./rules
+          test -f rules/manifest.json
+          test -f rules/manifest.sig.json
+          test -f rules/strict_overlay.yaml
+          test -f rules/safe_zones.yaml
           vanguard benchmark-run --json-output > benchmark.json
           vanguard gpu-harden --json-output > hardening.json
           vanguard gpu-thresholds --json-output > thresholds.json
