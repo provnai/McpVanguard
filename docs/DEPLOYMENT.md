@@ -37,6 +37,19 @@ pip install "mcp-vanguard[full]"
 ### 0. Define Your Safe Zones (L1 Perimeter)
 Before deploying, define exact directory bounds for your MCP tools in `rules/safe_zones.yaml`. Vanguard applies deterministic path-boundary checks before upstream execution; it should be paired with normal OS, container, or cloud isolation for production workloads. See [SAFE_ZONES.md](SAFE_ZONES.md) for tuning guidance.
 
+### MCP method and resource boundaries
+
+Client-to-server requests and notifications outside the active protocol profile are denied by default and recorded in the audit log. If an installed MCP extension requires a custom method, allow only its exact method name with VANGUARD_MCP_EXTENSION_METHODS, as a comma-separated list. Explicitly allowed extensions still pass through the general inspection pipeline; McpVanguard cannot infer a custom method's schema or action semantics.
+
+A resources/read request using a file:// URI is checked against a Safe Zone named read_resource. File resources are denied unless that Safe Zone has at least one allowed prefix:
+
+    - tool: read_resource
+      allowed_prefixes:
+        - /workspace/resources
+      recursive: true
+
+This check applies to the URI path before forwarding. It does not create filesystem isolation inside the upstream server. Non-file and application-defined resource URIs remain application-specific and should be tested against the connected server's behavior.
+
 Vanguard is transport-agnostic and supports two main deployment modes:
 1.  **Local Stdio Mode**: For CLI-based agents running on the same machine.
 2.  **Cloud SSE Mode**: For remote agents connecting over the internet (Railway/Docker).
