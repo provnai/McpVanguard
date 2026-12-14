@@ -13,7 +13,6 @@ import time
 import logging
 import threading
 import urllib.parse
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from pathlib import Path
 from typing import Optional, Any
 import os
@@ -101,35 +100,17 @@ class Rule:
             except safe_regex.RegexCompileError as e:
                 raise ValueError(f"Invalid regex in rule {self.rule_id}: {e}") from e
 
-    # Shared thread-pool: runs regex matches with a timeout to prevent ReDoS
-    _match_pool = ThreadPoolExecutor(max_workers=12, thread_name_prefix="vanguard-re")
-    _REGEX_TIMEOUT_SECS = 0.1  # 100ms per pattern — catastrophic backtracking will abort
-
     def _safe_search(self, value: str) -> bool:
-        """Run pattern.search in a thread with a timeout to guard against ReDoS."""
-        # Mitigation (P2 Audit Finding): Cap input string length to 100KB to prevent 
-        # catastrophic backtracking on huge inputs that could exhaust the match pool.
+        """Search with RE2, whose matching time is linear in input length."""
         safe_value = value[:100000]
 
         if self.pattern is None:
             return False
 
-        if safe_regex.is_re2_pattern(self.pattern):
-            try:
-                return self.pattern.search(safe_value) is not None
-            except Exception as e:
-                logger.error(f"Error in RE2 match for rule {self.rule_id}: {e}")
-                return True  # FAIL-CLOSED: Block on unexpected errors
-        
         try:
-            future = Rule._match_pool.submit(self.pattern.search, safe_value)
-            result = future.result(timeout=Rule._REGEX_TIMEOUT_SECS)
-            return result is not None
-        except FuturesTimeoutError:
-            logger.warning("ReDoS guard triggered for rule %s — aborting match (FAIL-CLOSED)", self.rule_id)
-            return True  # FAIL-CLOSED: Block on timeout
+            return self.pattern.search(safe_value) is not None
         except Exception as e:
-            logger.error(f"Error in regex match for rule {self.rule_id}: {e}")
+            logger.error("Error in RE2 match for rule %s: %s", self.rule_id, e)
             return True  # FAIL-CLOSED: Block on unexpected errors
 
     def check(self, message: dict) -> Optional[RuleMatch]:

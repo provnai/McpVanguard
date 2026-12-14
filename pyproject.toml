@@ -32,13 +32,13 @@ dependencies = [
     "starlette>=0.30.0",
     "uvicorn>=0.23.0",
     "mcp>=2,<3",
+    "google-re2>=1.1.20240701",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.23",
-    "google-re2>=1.1.20240701",
     "redis>=5.0",
 ]
 redis = [
@@ -51,7 +51,6 @@ hosted = [
     "redis>=5.0",
 ]
 full = [
-    "google-re2>=1.1.20240701",
     "redis>=5.0",
     "uvloop>=0.19; sys_platform != 'win32'",
 ]

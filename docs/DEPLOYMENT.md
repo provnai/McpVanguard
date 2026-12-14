@@ -16,7 +16,7 @@ This guide covers how to deploy Vanguard in different environments.
 
 ### Install Modes
 
-The base package keeps Redis and Google RE2 optional so local users can install quickly while hosted operators can opt into the stronger deployment stack they need.
+The base package includes Google RE2 for bounded regular-expression matching. Redis remains optional for operators who need shared behavioral state.
 
 ```bash
 # Base local/gateway install
@@ -25,14 +25,14 @@ pip install mcp-vanguard
 # Redis-backed L3 state for multi-instance deployments
 pip install "mcp-vanguard[redis]"
 
-# RE2-backed regex engine where the wheel is available
+# Compatibility extra; RE2 is already included by the base package
 pip install "mcp-vanguard[re2]"
 
 # Full hosted/deployment extra set
 pip install "mcp-vanguard[full]"
 ```
 
-If `google-re2` is unavailable, McpVanguard falls back to Python `re` with the existing timeout-based rule-evaluation protections. If Redis is not installed or `VANGUARD_REDIS_URL` is not set, L3 behavioral state remains in memory and is single-instance only.
+`google-re2` is installed as a core dependency and is required for rule matching. The package no longer falls back to Python's backtracking regular-expression engine. Install the package with its declared dependencies and do not use `--no-deps`. If Redis is not installed or `VANGUARD_REDIS_URL` is not set, L3 behavioral state remains in memory and is single-instance only.
 
 ### 0. Define Your Safe Zones (L1 Perimeter)
 Before deploying, define exact directory bounds for your MCP tools in `rules/safe_zones.yaml`. Vanguard applies deterministic path-boundary checks before upstream execution; it should be paired with normal OS, container, or cloud isolation for production workloads. See [SAFE_ZONES.md](SAFE_ZONES.md) for tuning guidance.
@@ -292,11 +292,12 @@ export VANGUARD_VEX_KEY="your-vex-api-jwt"
 
 Vanguard logs every blocked, warned, and allowed request.
 Logs are automatically rotated when they reach 10MB to prevent disk exhaustion (keeping the 5 most recent backups).
+The default format is one structured JSON object per event. The dashboard reads its session, tool, method and reason fields. Existing text logs remain readable. If you explicitly select `VANGUARD_AUDIT_FORMAT=text`, control characters in event fields are replaced so one event stays on one physical line.
 
 **Configuration:**
 ```bash
 export VANGUARD_LOG_FILE="/var/log/vanguard/audit.log"
-export VANGUARD_AUDIT_FORMAT="json" # Set to 'json' for SIEM ingest (Elastic, Splunk)
+export VANGUARD_AUDIT_FORMAT="json" # JSON is the default; text is available for terminal use
 ```
 
 JSON audit logs include `policy_explanation` for inspected requests. This field is intended for operators and SIEM pipelines; agent-facing error messages remain intentionally brief unless `VANGUARD_EXPOSE_BLOCK_REASON=true` is set.

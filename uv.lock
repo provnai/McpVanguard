@@ -1,10 +1,10 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.14'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'emscripten'",
-    "python_full_version < '3.12' or (python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform != 'emscripten')",
+    "(python_full_version < '3.14' and sys_platform != 'emscripten') or (python_full_version < '3.12' and sys_platform == 'emscripten')",
 ]
 
 [[package]]
@@ -441,6 +441,7 @@ version = "2.2.4"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
+    { name = "google-re2" },
     { name = "httpx" },
     { name = "jsonschema" },
     { name = "mcp" },
@@ -455,13 +456,11 @@ dependencies = [
 
 [package.optional-dependencies]
 dev = [
-    { name = "google-re2" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "redis" },
 ]
 full = [
-    { name = "google-re2" },
     { name = "redis" },
     { name = "uvloop", marker = "sys_platform != 'win32'" },
 ]
@@ -478,8 +477,7 @@ redis = [
 [package.metadata]
 requires-dist = [
     { name = "cryptography", specifier = ">=48.0.0" },
-    { name = "google-re2", marker = "extra == 'dev'", specifier = ">=1.1.20240701" },
-    { name = "google-re2", marker = "extra == 'full'", specifier = ">=1.1.20240701" },
+    { name = "google-re2", specifier = ">=1.1.20240701" },
     { name = "google-re2", marker = "extra == 're2'", specifier = ">=1.1.20240701" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "jsonschema", specifier = ">=4.23,<5" },

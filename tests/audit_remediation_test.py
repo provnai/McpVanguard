@@ -17,9 +17,8 @@ class TestAuditRemediation(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.rules_engine = RulesEngine(rules_dir="rules")
 
-    def test_redos_fail_closed(self):
-        """Verify that a timeout in regex search triggers a fail-closed block."""
-        # Create a rule with a simple regex
+    def test_regex_search_error_fails_closed(self):
+        """A regex backend error still produces a fail-closed match."""
         rule_data = {
             "id": "REDOS-TEST",
             "description": "Fail-closed test",
@@ -29,13 +28,12 @@ class TestAuditRemediation(unittest.IsolatedAsyncioTestCase):
             "pattern": "test"
         }
         rule = Rule(rule_data, "test.yaml")
-        rule.pattern = SimpleNamespace(backend="python", search=lambda value: None)
-        
-        # Patch the match pool's result to raise TimeoutError
-        from concurrent.futures import TimeoutError as FuturesTimeoutError
-        with patch("concurrent.futures.Future.result", side_effect=FuturesTimeoutError()):
-            result = rule._safe_search("any text")
-            self.assertTrue(result, "Fail-closed should return True (match found) on timeout")
+
+        def backend_error(_value):
+            raise RuntimeError("synthetic backend failure")
+
+        rule.pattern = SimpleNamespace(search=backend_error)
+        self.assertTrue(rule._safe_search("synthetic input"))
 
     def test_network_bypass_remediation(self):
         """Verify NET-007, NET-009, NET-010, NET-011 now catch command-based bypasses."""
