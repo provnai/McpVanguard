@@ -6,6 +6,10 @@ Safe Zones do not confine the upstream process or cover every way a tool can acc
 
 ## Default Example
 
+`vanguard init` creates an empty operator-owned `safe_zones.yaml` so it does not guess
+which paths or tool names are appropriate for your server. Configure the file for the
+upstream server you actually run before relying on path checks.
+
 The repository ships with conservative example paths:
 
 ```yaml
@@ -30,6 +34,68 @@ The repository ships with conservative example paths:
 ```
 
 These paths are examples, not universal defaults for every project. If your MCP server is allowed to work in `C:\Users\alice\project` or `/srv/app`, update `rules/safe_zones.yaml` before enforcing traffic.
+
+## Official Filesystem Server Example
+
+For a starting profile covering the path-bearing tools in the official
+`@modelcontextprotocol/server-filesystem` 2.4.3 package, copy
+[`docs/examples/filesystem-server-2.4.3.safe_zones.yaml`](examples/filesystem-server-2.4.3.safe_zones.yaml)
+as `safe_zones.yaml` in a fresh rules directory created by `vanguard init`. Replace both example roots with the exact paths
+allowed by your upstream server. The profile includes the deprecated `read_file`
+alias and checks each item in `read_multiple_files.paths`.
+
+For a disposable trial, keep the gateway configuration outside the server roots.
+Set the read and listing tools to your input directory. Set write, append, edit,
+create, move and copy tools to a separate output directory. Keep the input
+directory read-only on the server where possible. Use absolute paths.
+
+In an earlier Windows trial with server 2.4.2 and Node 24.22.1 the 16-tool discovery response alone
+exceeded the default cumulative 10 KiB session budget. For that short trial,
+set these environment variables in the process launching the gateway:
+
+```text
+VANGUARD_BEH_PAYLOAD_LIMIT=65536
+VANGUARD_MODE=enforce
+```
+
+64 KiB was sufficient for discovery and four small calls. Larger budgets allow
+more data through. Choose a limit for your workflow. A BEH-004 response block
+can occur after an upstream write. Check the resulting state before retrying.
+
+This profile covers routed tool calls only. It does not
+apply Safe Zones to `resources/read`, and it cannot distinguish source from
+destination permissions for `move_file` or `copy_file`. Keep the upstream
+filesystem server's own allowed-directory settings and operating-system
+permissions in place; use its read-only options when the workflow permits.
+Inspect the upstream `tools/list` result when changing server versions because
+tool names and argument schemas can change.
+
+### Reproduce the installed-wheel comparison
+
+In a fresh Python 3.12 virtual environment with Node 24, from this checkout,
+run `python -m pip install .`, then `npm ci --prefix scripts/filesystem-evaluation --ignore-scripts --no-audit --no-fund`
+and `python scripts/check_filesystem_wheel.py`. Use an ordinary path without
+literal braces, which can trigger CMD-010. The check uses synthetic files,
+enforce mode, balanced profile and a cumulative 64 KiB budget.
+
+Both runs configure an upstream read-only input directory and writable output.
+The gateway trial customizes the example to permit append in output but
+restrict write_file to staging. It limits multi-file reads to input.
+
+| Operation | Native alone | With gateway |
+| --- | --- | --- |
+| Read input | Allowed | Allowed |
+| Replace read-only input | Server rejects | Blocked before forwarding |
+| Append to existing output report | Allowed | Allowed |
+| Replace that same report via write_file | Allowed | Blocked before forwarding |
+| Edit a staged file, create a directory and write a new file | Allowed | Allowed |
+| Read input and output together | Allowed | Blocked before forwarding |
+| Read two input entries | Allowed | Allowed |
+
+The check compares 16 tool names and selected schema fields, nine calls per
+run, relay IDs and final file contents. It also checks gateway audit decisions.
+This illustrates a per-tool restriction. It does not establish immutable
+storage or test every tool. Where native read-only roots suffice, use them.
 
 ## Recommended Rollout
 

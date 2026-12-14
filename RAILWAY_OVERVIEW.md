@@ -1,31 +1,37 @@
 # Host McpVanguard with Railway
 
-**McpVanguard** is an open-source security gateway and active firewall for the **Model Context Protocol (MCP)**. It sits in real-time between AI agents and your tools, intercepting malicious intent, prompt injection, and unauthorized data access before they reach your system.
+McpVanguard is an open-source gateway for MCP requests. It applies configured
+request and protocol checks to traffic routed through it, then forwards allowed
+requests to an upstream MCP server. Railway can host the HTTP gateway for a
+staged evaluation or a shared workflow.
 
-## About Hosting McpVanguard
+## What this deployment provides
 
-Hosting McpVanguard on Railway provides a cloud-native "Security Gateway" (SSE Bridge) for your AI agents. By wrapping your local or remote MCP servers with Vanguard, you gain a persistent, secure endpoint that inspects every JSON-RPC message. Our load-tested core ensures sub-20ms security latency even under high-concurrency bursts.
+- A hosted MCP endpoint routed through McpVanguard.
+- Configurable request policies and transport authentication.
+- Audit events for decisions made by the configured inspection path.
 
-## Common Use Cases
+The checks cover only the MCP methods, arguments, and rules implemented and
+configured for the deployment. Validate them against the exact upstream server
+and workflow before relying on enforcement.
 
-- **Secure Remote Access**: Allow mobile or web-based AI agents to connect to your local tools securely over the internet.
-- **Enterprise Governance**: Implement deterministic OS-Level Safe Zones to jail agent payloads, and deploy Shannon Entropy Governors with 1 byte/sec hard throttling to stop data exfiltration.
-- **Audit & Compliance**: Integrate with the VEX Protocol to generate immutable, anchored receipts of every blocked attack for compliance auditing.
-- **Multi-Server Aggregation**: Use Vanguard as a central security hub for multiple MCP servers across different environments.
+## Security boundaries
 
-## Dependencies for McpVanguard Hosting
+McpVanguard is an additional protocol and policy layer. It does not provide
+operating-system or container isolation for an upstream server, and its URL
+checks do not restrict that server's network egress. Safe Zones check configured
+path arguments; they cannot prevent alternate file access by the upstream
+process. Arbitrary tool-result text is not scanned for prompt injection or
+secrets by the default balanced profile.
 
-- **Python 3.11+**: The core engine is built on high-performance Starlette and Uvicorn.
-- **MCP SDK**: Full compatibility with standard Model Context Protocol servers.
-- **VEX Protocol (Optional)**: For immutable audit logging and block verification.
-- **Redis (Optional)**: Enables L3 Stateful Behavioral analysis for anomaly detection.
+Before exposing a hosted endpoint, follow the
+[deployment guide](docs/DEPLOYMENT.md) to configure authentication, upstream
+server commands, and any required origin restrictions. Use OS, container, and
+network controls when process or egress containment is required.
 
-### Deployment Dependencies
+## Related documentation
 
-- [Official Documentation](https://github.com/provnai/McpVanguard)
-- [Railway Partnership Program](https://railway.com/partners)
-- [Provnai Open Research](https://provnai.com)
-
-## Why Deploy McpVanguard on Railway?
-
-Railway is the premier platform for deploying AI infrastructure stacks. By deploying McpVanguard on Railway, you get a singular, hardened gateway that simplifies your agentic security stack. Railway manages the networking, scaling, and health monitoring, allowing you to focus on building powerful AI agents without worrying about the underlying security vulnerabilities.
+- [McpVanguard repository](https://github.com/provnai/McpVanguard)
+- [Deployment guide](docs/DEPLOYMENT.md)
+- [Railway deployment guide](docs/railway-deployment-guide.md)
+- [Anthropic MCP tunnels](docs/ANTHROPIC_MCP_TUNNELS.md)

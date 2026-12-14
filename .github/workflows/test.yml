@@ -10,6 +10,37 @@ permissions:
   contents: read
 
 jobs:
+  filesystem-wheel:
+    name: Filesystem wheel (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-fund --no-audit
+        working-directory: scripts/filesystem-evaluation
+      - name: Install a fresh wheel and compare native and guarded calls
+        shell: bash
+        run: |
+          python -m pip wheel . --no-deps -w dist
+          python -m venv .wheelcheck
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            source .wheelcheck/Scripts/activate
+          else
+            source .wheelcheck/bin/activate
+          fi
+          python -m pip install dist/*.whl
+          python scripts/check_filesystem_wheel.py
+
   test:
     name: Run Test Suite (${{ matrix.python-version }})
     runs-on: ubuntu-latest
@@ -49,6 +80,12 @@ jobs:
           pip install dist/*.whl
           cd "$(mktemp -d)"
           vanguard --help
+          vanguard init --rules-dir ./rules
+          vanguard info --rules-dir ./rules
+          test -f rules/manifest.json
+          test -f rules/manifest.sig.json
+          test -f rules/strict_overlay.yaml
+          test -f rules/safe_zones.yaml
           vanguard benchmark-run --json-output > benchmark.json
           vanguard gpu-harden --json-output > hardening.json
           vanguard gpu-thresholds --json-output > thresholds.json

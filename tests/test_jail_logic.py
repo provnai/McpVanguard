@@ -2,7 +2,12 @@ import unittest
 import platform
 import tempfile
 from unittest.mock import patch, MagicMock
-from core.jail import check_path_jail, RESOLVE_BENEATH, _block_windows_bypass_patterns
+from core.jail import (
+    check_path_jail,
+    RESOLVE_BENEATH,
+    _block_windows_bypass_patterns,
+    _get_final_path_windows,
+)
 from pathlib import Path
 
 
@@ -72,6 +77,25 @@ class TestJailLogic(unittest.TestCase):
             self.assertTrue(check_path_jail(str(path), [root]))
 
 
+    @unittest.skipUnless(platform.system() == "Linux", "requires Linux")
+    def test_create_checks_existing_parent_under_real_root(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "allowed"
+            root.mkdir()
+            new = root / "new"
+            allowed = [str(root)]
+            self.assertTrue(check_path_jail(str(new), allowed, allow_create=True))
+            self.assertFalse(check_path_jail(str(root.parent / "other"), allowed, allow_create=True))
+            with patch("core.jail._is_openat2_available", return_value=True), \
+                 patch("core.jail._check_path_jail_linux", return_value=False) as kernel:
+                self.assertFalse(check_path_jail(str(new), allowed, allow_create=True))
+                kernel.assert_called_once_with(".", root)
+                self.assertFalse(check_path_jail(str(new / "nested"), allowed, allow_create=True))
+                new.symlink_to(root / "absent")
+                self.assertFalse(check_path_jail(str(new), allowed, allow_create=True))
+                self.assertEqual(kernel.call_args.args[0], "absent")
+
+
 class TestWindowsHardening(unittest.TestCase):
     """Task 2: Windows-specific bypass pattern detection."""
 
@@ -121,6 +145,22 @@ class TestWindowsHardening(unittest.TestCase):
 
         allowed = ["C:\\Users\\project"]
         self.assertFalse(check_path_jail("C:\\WINDOW~1\\sys.txt", allowed))
+
+
+    @unittest.skipUnless(platform.system() == "Windows", "Windows-only real handle test")
+    def test_get_final_path_windows_resolves_existing_synthetic_paths(self):
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root)
+            file_path = directory / "synthetic.txt"
+            file_path.write_text("synthetic fixture", encoding="utf-8")
+
+            for path in (directory, file_path):
+                with self.subTest(path=path):
+                    actual = _get_final_path_windows(str(path))
+                    self.assertIsNotNone(actual)
+                    self.assertEqual(actual.casefold(), str(path.resolve()).casefold())
+
+            self.assertIsNone(_get_final_path_windows(str(directory / "missing.txt")))
 
 
 if __name__ == "__main__":

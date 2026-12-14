@@ -239,8 +239,8 @@ try {
     if (-not $report.passed -or $report.environment.python -ne '3.12.14' -or
         $report.environment.python_implementation -ne 'CPython' -or
         [string]::IsNullOrWhiteSpace([string]$report.environment.pip) -or
-        $report.environment.node -ne 'v24.22.1' -or $report.upstream.version -ne '2.4.2' -or
-        $report.mcpvanguard.version -ne '2.2.3' -or
+        $report.environment.node -ne 'v24.22.1' -or $report.upstream.version -ne '2.4.3' -or
+        $report.mcpvanguard.version -ne '2.2.4' -or
         $report.policy_fixture.vendor_bundle -ne 'signed manifest and signature copied verbatim from the installed package' -or
         $report.policy_fixture.unsigned_rule_override -ne $false -or
         $report.dependency_locks.python.package_count -lt 1 -or

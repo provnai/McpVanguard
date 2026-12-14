@@ -87,6 +87,29 @@ def _get_final_path_windows(path: str) -> Optional[str]:
     try:
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
+        # ctypes defaults function return types to c_int. Win32 HANDLE is
+        # pointer-sized, and DWORD results are unsigned; declare each API's
+        # signature before passing handles between these functions.
+        kernel32.CreateFileW.argtypes = [
+            ctypes.c_wchar_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_void_p,
+        ]
+        kernel32.CreateFileW.restype = ctypes.c_void_p
+        kernel32.GetFinalPathNameByHandleW.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_wchar_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+        ]
+        kernel32.GetFinalPathNameByHandleW.restype = ctypes.c_uint32
+        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        kernel32.CloseHandle.restype = ctypes.c_int
+
         # Open a handle — works on both files and directories (BACKUP_SEMANTICS)
         handle = kernel32.CreateFileW(
             path,
@@ -98,16 +121,30 @@ def _get_final_path_windows(path: str) -> Optional[str]:
             None,
         )
 
-        if handle == INVALID_HANDLE_VALUE:
+        if handle is None or handle == INVALID_HANDLE_VALUE:
             err = ctypes.get_last_error()
             logger.debug(f"CreateFileW failed for {path!r}: error {err}")
             return None
 
         try:
-            # Query the required buffer size first
+            # Query the required buffer size first.
             buf_size = kernel32.GetFinalPathNameByHandleW(handle, None, 0, VOLUME_NAME_DOS)
+            if not buf_size:
+                logger.debug(
+                    "GetFinalPathNameByHandleW size query failed for %r: error %s",
+                    path,
+                    ctypes.get_last_error(),
+                )
+                return None
             buf = ctypes.create_unicode_buffer(buf_size + 1)
-            kernel32.GetFinalPathNameByHandleW(handle, buf, buf_size + 1, VOLUME_NAME_DOS)
+            written = kernel32.GetFinalPathNameByHandleW(handle, buf, buf_size + 1, VOLUME_NAME_DOS)
+            if not written:
+                logger.debug(
+                    "GetFinalPathNameByHandleW failed for %r: error %s",
+                    path,
+                    ctypes.get_last_error(),
+                )
+                return None
             # Strip the \\?\ prefix added by GetFinalPathNameByHandleW
             final = buf.value
             if not final:
@@ -123,7 +160,7 @@ def _get_final_path_windows(path: str) -> Optional[str]:
         return None
 
 
-def check_path_jail(path: str, allowed_prefixes: List[str], recursive: bool = True) -> bool:
+def check_path_jail(path: str, allowed_prefixes: List[str], recursive: bool = True, *, allow_create: bool = False) -> bool:
     """
     Check whether a supplied path falls within configured prefixes at inspection time.
     Windows attempts handle-based canonicalization. Linux compares canonical
@@ -215,6 +252,17 @@ def check_path_jail(path: str, allowed_prefixes: List[str], recursive: bool = Tr
 
                 if _is_openat2_available() and os.path.exists(str(can_prefix)):
                     rel_path = rel.as_posix() if rel.parts else "."
+                    # For a create operation only the final leaf may be absent.
+                    # Require an existing directory and verify it beneath the
+                    # same root. Never retry a failed kernel check as a create.
+                    if allow_create and rel.parts:
+                        original = Path(path).expanduser()
+                        try:
+                            original.lstat()
+                        except FileNotFoundError:
+                            if original.name != canonical_path.name or not canonical_path.parent.is_dir():
+                                return False
+                            rel_path = rel.parent.as_posix()
                     kernel_result = _check_path_jail_linux(rel_path, can_prefix)
                     if kernel_result is None:
                         return True

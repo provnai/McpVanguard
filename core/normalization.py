@@ -11,6 +11,7 @@ from typing import Any
 PATH_LIKE_KEYS = frozenset(
     {
         "path",
+        "paths",
         "file",
         "filepath",
         "filename",

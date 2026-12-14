@@ -45,6 +45,8 @@ arena/exploits/
 *.swo
 .DS_Store
 
+/scripts/filesystem-evaluation/node_modules/
+
 # Next.js
 web/.next/
 web/node_modules/
