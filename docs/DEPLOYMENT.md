@@ -99,6 +99,12 @@ vanguard sse --profile strict --host 0.0.0.0 --port 8080 --server "npx -y @model
 
 `strict` profile is deployment-safe by default on hosted transports:
 
+Origin policy applies to every hosted HTTP/SSE profile. A request that includes an Origin header is accepted only
+when it matches an entry in VANGUARD_ALLOWED_ORIGINS. With an empty allowlist, requests carrying Origin are
+rejected. Requests without Origin remain allowed unless VANGUARD_REQUIRE_ORIGIN=true.
+
+Strict mode requires Origin by default when an allowlist is configured, unless that setting is explicitly overridden.
+
 - non-loopback startup fails closed unless a long random `VANGUARD_API_KEY` or OAuth/JWKS auth is configured
 - known placeholder or very short API keys are refused on strict public binds
 - bearer claim-policy mismatches default to `block`
