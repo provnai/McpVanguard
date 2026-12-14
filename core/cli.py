@@ -795,6 +795,7 @@ def init(
     Initialize a new McpVanguard workspace.
     Creates a .env template and a verified local copy of the packaged vendor rules.
     """
+    resolved_rules_dir = _resolve_option_or_env(rules_dir, "rules", "VANGUARD_RULES_DIR")
     console.print(Panel.fit(
         "[bold green]Initializing McpVanguard Workspace[/bold green]",
         border_style="green"
@@ -808,7 +809,7 @@ def init(
             f.write("# McpVanguard Configuration\n")
             f.write("VANGUARD_LOG_LEVEL=INFO\n")
             f.write("VANGUARD_MODE=audit  # Recommended for new setups\n")
-            f.write(f"VANGUARD_RULES_DIR={json.dumps(rules_dir)}\n")
+            f.write(f"VANGUARD_RULES_DIR={json.dumps(resolved_rules_dir)}\n")
             f.write("VANGUARD_MANAGEMENT_TOOLS_ENABLED=false\n")
             f.write("# VANGUARD_OPENAI_API_KEY=\n")
             f.write("# VANGUARD_REDIS_URL=\n")
@@ -818,7 +819,7 @@ def init(
 
     # 2. Install a verified vendor bundle only when the directory is empty or
     # contains only operator-owned Safe Zones from an earlier init.
-    rules_path = Path(rules_dir)
+    rules_path = Path(resolved_rules_dir)
     if _can_initialize_rules_directory(rules_path):
         had_rules_directory = rules_path.exists()
         had_safe_zones = (rules_path / "safe_zones.yaml").exists()

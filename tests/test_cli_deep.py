@@ -218,6 +218,7 @@ def test_init_directory_guard_rejects_dangling_symlink(tmp_path, monkeypatch):
 
     assert _can_initialize_rules_directory(rules_path) is False
 
+
 def test_vanguard_init_custom_rules_dir_is_used_by_info(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("VANGUARD_RULES_DIR", raising=False)
@@ -236,6 +237,24 @@ def test_vanguard_init_custom_rules_dir_is_used_by_info(tmp_path, monkeypatch):
     assert info_result.exit_code == 0
     assert custom_rules in info_result.stdout
     assert "Loaded Rules" in info_result.stdout
+
+
+def test_vanguard_init_uses_rules_dir_environment_variable(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    custom_rules = tmp_path / "custom rules"
+    monkeypatch.setenv("VANGUARD_RULES_DIR", str(custom_rules))
+
+    result = runner.invoke(app, ["init"])
+
+    assert result.exit_code == 0
+    from dotenv import dotenv_values
+
+    assert dotenv_values(".env")["VANGUARD_RULES_DIR"] == str(custom_rules)
+    assert (custom_rules / "manifest.json").is_file()
+    assert (custom_rules / "safe_zones.yaml").is_file()
+    from core.rules_engine import RulesEngine
+
+    assert RulesEngine(rules_dir=str(custom_rules)).rule_count > 0
 
 
 def test_vanguard_configure_claude_logic(tmp_path, monkeypatch):
