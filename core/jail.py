@@ -8,6 +8,7 @@ performed by the upstream server, so this is not race-free OS-level containment.
 
 import os
 import ctypes
+import ntpath
 import logging
 import platform
 import errno
@@ -76,13 +77,14 @@ def _block_windows_bypass_patterns(path: str) -> bool:
     return False
 
 
-def _get_final_path_windows(path: str) -> Optional[str]:
-    """
-    Get the canonical path for the handle opened during this check.
+_ERROR_FILE_NOT_FOUND = 2
+_ERROR_PATH_NOT_FOUND = 3
 
-    Windows resolves symlinks, 8.3 short names, and junction points for this
-    handle. The handle is closed before the upstream server performs its later
-    operation, so this does not provide TOCTOU-safe containment.
+
+def _get_final_path_windows_status(path: str) -> tuple[Optional[str], bool]:
+    """
+    Return a handle-canonical path, plus whether failure means the path is
+    absent. Other Win32 failures remain distinguishable so callers fail closed.
     """
     try:
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -124,7 +126,7 @@ def _get_final_path_windows(path: str) -> Optional[str]:
         if handle is None or handle == INVALID_HANDLE_VALUE:
             err = ctypes.get_last_error()
             logger.debug(f"CreateFileW failed for {path!r}: error {err}")
-            return None
+            return None, err in {_ERROR_FILE_NOT_FOUND, _ERROR_PATH_NOT_FOUND}
 
         try:
             # Query the required buffer size first.
@@ -135,7 +137,7 @@ def _get_final_path_windows(path: str) -> Optional[str]:
                     path,
                     ctypes.get_last_error(),
                 )
-                return None
+                return None, False
             buf = ctypes.create_unicode_buffer(buf_size + 1)
             written = kernel32.GetFinalPathNameByHandleW(handle, buf, buf_size + 1, VOLUME_NAME_DOS)
             if not written:
@@ -144,19 +146,52 @@ def _get_final_path_windows(path: str) -> Optional[str]:
                     path,
                     ctypes.get_last_error(),
                 )
-                return None
+                return None, False
             # Strip the \\?\ prefix added by GetFinalPathNameByHandleW
             final = buf.value
             if not final:
-                return None
+                return None, False
             if final.startswith("\\\\?\\"):
                 final = final[4:]
-            return final
+            return final, False
         finally:
             kernel32.CloseHandle(handle)
 
     except Exception as e:
         logger.error(f"GetFinalPathNameByHandleW failed: {e}")
+        return None, False
+
+
+def _get_final_path_windows(path: str) -> Optional[str]:
+    """Compatibility wrapper returning only the canonical path, if available."""
+    final_path, _missing = _get_final_path_windows_status(path)
+    return final_path
+
+
+def _canonicalize_windows_path_for_jail(path: str) -> Optional[str]:
+    """
+    Canonicalize an existing Windows path, or append its missing components to
+    the nearest existing ancestor opened by handle. This keeps 8.3 aliases and
+    long path spellings in the same comparison namespace. Access or API failures
+    on an existing path are not downgraded to lexical paths.
+    """
+    try:
+        candidate = os.path.abspath(path)
+        missing_parts = []
+        while True:
+            final_path, is_missing = _get_final_path_windows_status(candidate)
+            if final_path is not None:
+                if missing_parts:
+                    return ntpath.join(final_path, *reversed(missing_parts))
+                return final_path
+            if not is_missing:
+                return None
+            parent, leaf = ntpath.split(candidate)
+            if not leaf or parent.casefold() == candidate.casefold():
+                return None
+            missing_parts.append(leaf)
+            candidate = parent
+    except (OSError, TypeError, ValueError):
         return None
 
 
@@ -195,15 +230,18 @@ def check_path_jail(path: str, allowed_prefixes: List[str], recursive: bool = Tr
         if _block_windows_bypass_patterns(path):
             return False  # Always block bypass patterns, no exceptions
 
-        # Use GetFinalPathNameByHandleW for true handle-based canonicalization
-        final_path = _get_final_path_windows(path)
+        # Canonicalize both existing paths and missing tails from the nearest
+        # existing handle. A lexical fallback for only the requested path can
+        # compare an 8.3 short name against a long-form Safe Zone root and
+        # incorrectly block a new destination file.
+        final_path = _canonicalize_windows_path_for_jail(path)
         if final_path is None:
-            final_path = os.path.abspath(path)
+            return False
 
         for prefix in allowed_prefixes:
-            final_prefix = _get_final_path_windows(prefix)
+            final_prefix = _canonicalize_windows_path_for_jail(prefix)
             if final_prefix is None:
-                final_prefix = os.path.abspath(prefix)
+                continue
             
             # Standardize Windows separators and strip extended prefixes for comparison
             p_final = final_path.replace("/", "\\")
