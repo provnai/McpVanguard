@@ -123,8 +123,18 @@ _BUILTIN_CREDENTIAL_PATH_SEGMENTS = frozenset(
 _BUILTIN_CREDENTIAL_FILENAMES = frozenset({".netrc", ".npmrc"})
 
 
+def _is_explicit_url(value: str) -> bool:
+    """Return whether a string uses an explicit URI scheme separator."""
+    candidate = value.strip()
+    try:
+        parsed = urllib.parse.urlsplit(candidate)
+    except ValueError:
+        return False
+    return bool(parsed.scheme and "://" in candidate)
+
+
 def _classify_builtin_sensitive_path(path: str) -> tuple[str, str] | None:
-    """Apply a small built-in floor for credential stores and host resolution files."""
+    """Apply a small built-in floor for common credential-store paths."""
     normalized = path.replace("\\", "/")
     while "//" in normalized:
         normalized = normalized.replace("//", "/")
@@ -158,11 +168,6 @@ def _classify_builtin_sensitive_path(path: str) -> tuple[str, str] | None:
         return (
             "BLOCK",
             "Access to an SSH host private key is not permitted by the built-in path policy.",
-        )
-    if segments[-2:] == ["etc", "hosts"]:
-        return (
-            "WARN",
-            "Access to /etc/hosts can reveal or change host-resolution entries; review this workflow.",
         )
     return None
 
@@ -282,10 +287,19 @@ class Rule:
             params = message.get("params")
             if params is not None:
                 for field_path, value in self._iter_recursive_values(params, "params"):
-                    if self._allow_recursive_candidate(field_path):
-                        add(field_path, value)
-                        for canonical_label, canonical_value in self._canonical_match_variants(field_path, value):
-                            add(f"{field_path}.{canonical_label}", canonical_value)
+                    if not self._allow_recursive_candidate(field_path):
+                        continue
+                    field_key = self._last_field_key(field_path)
+                    if (
+                        self.source_file == "filesystem.yaml"
+                        and field_key in _URL_LIKE_KEYS
+                        and isinstance(value, str)
+                        and _is_explicit_url(value)
+                    ):
+                        continue
+                    add(field_path, value)
+                    for canonical_label, canonical_value in self._canonical_match_variants(field_path, value):
+                        add(f"{field_path}.{canonical_label}", canonical_value)
 
         return candidates
 
@@ -1084,7 +1098,8 @@ class RulesEngine:
         for field_path, value in cls._iter_path_candidates(params):
             if not isinstance(value, str):
                 continue
-            if Rule._last_field_key(field_path) in _URL_LIKE_KEYS:
+            field_key = Rule._last_field_key(field_path)
+            if field_key in _URL_LIKE_KEYS and _is_explicit_url(value):
                 continue
             normalized_path = Rule._canonical_path_variant(value)
             if normalized_path is None:
@@ -1147,8 +1162,9 @@ class RulesEngine:
         if builtin_path_result and builtin_path_result.action == "BLOCK":
             _log_latency(t_start, "Layer 1 BUILT-IN PATH BLOCK")
             return builtin_path_result
-        if builtin_path_result:
-            matches.extend(builtin_path_result.rule_matches)
+        builtin_warning_matches = (
+            builtin_path_result.rule_matches if builtin_path_result else []
+        )
 
         # 2. Legacy Regex Rules
         for rule in rules:
@@ -1178,14 +1194,8 @@ class RulesEngine:
                     rule_matches=matches,
                 )
 
-        # If we have any WARN matches, return a warn
-        if matches:
-            _log_latency(t_start, "Layer 1 WARN")
-            return InspectionResult.warn(
-                reason=matches[0].message,
-                layer=1,
-                rule_matches=matches,
-            )
+        # Advisory warnings do not authorize a call under default-deny.
+        matches.extend(builtin_warning_matches)
 
         # 3. Default Policy Check
         default_policy = os.getenv("VANGUARD_DEFAULT_POLICY", "ALLOW").upper()
@@ -1196,7 +1206,17 @@ class RulesEngine:
                 return InspectionResult.block(
                     reason="Security Policy: Access denied by default (unrecognized or unauthorized tool/method).",
                     layer=1,
+                    rule_matches=matches,
                 )
+
+        # 4. Warnings are advisory only when the default policy permits the call.
+        if matches:
+            _log_latency(t_start, "Layer 1 WARN")
+            return InspectionResult.warn(
+                reason=matches[0].message,
+                layer=1,
+                rule_matches=matches,
+            )
 
         _log_latency(t_start, "Layer 1 ALLOW")
         return InspectionResult.allow()
