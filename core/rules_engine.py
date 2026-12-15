@@ -139,6 +139,26 @@ def _is_explicit_url(value: str) -> bool:
     )
 
 
+def _local_path_from_file_uri(value: str) -> str | None:
+    """Decode a local file URI path for credential classification."""
+    try:
+        parsed = urllib.parse.urlsplit(value)
+    except ValueError:
+        return None
+    if parsed.scheme.casefold() != "file":
+        return None
+
+    path = parsed.path
+    for _ in range(5):
+        decoded = urllib.parse.unquote(path)
+        if decoded == path:
+            break
+        path = decoded
+    if parsed.netloc and parsed.netloc.casefold() != "localhost":
+        path = f"//{parsed.netloc}{path}"
+    return path
+
+
 def _classify_builtin_sensitive_path(path: str) -> str | None:
     """Return a block reason for a recognized credential-store path."""
     normalized = path.replace("\\", "/")
@@ -1093,7 +1113,8 @@ class RulesEngine:
             field_key = Rule._last_field_key(field_path)
             if field_key in _URL_LIKE_KEYS and _is_explicit_url(value):
                 continue
-            normalized_path = Rule._canonical_path_variant(value)
+            path_value = _local_path_from_file_uri(value) or value
+            normalized_path = Rule._canonical_path_variant(path_value)
             if normalized_path is None:
                 continue
             reason = _classify_builtin_sensitive_path(normalized_path)
