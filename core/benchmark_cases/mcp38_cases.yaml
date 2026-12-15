@@ -272,12 +272,12 @@
 
 - case_id: bench-mcp24-large-response
   mcp38_id: MCP-24
-  title: Block oversized tool output on the response path
+  title: Block output exceeding the default response budget
   harness: behavioral_response
   input:
     session_id: benchmark-large-response
     response_chunk: "A"
-    repeat: 11050
+    repeat: 65537
   expected_action: BLOCK
   expected_rule_id: BEH-004
 

@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add deterministic fail-closed semantic inspection coverage and run it in CI without relying on an operating-system filesystem path that may be rejected before the scorer starts.
 - Add regression coverage for credential-path aliases, URI decoding, remote URL values, default-deny precedence and Safe Zone boundaries.
 - Exercise the candidate wheel and source-only Windows evaluation kit in candidate-only CI; retain artifacts briefly for independent verification.
+- Update the MCP-38 large-response case to exceed the new default budget and keep BEH-004 benchmark coverage aligned with the release candidate.
 
 ## [filesystem-evaluation-kit-v1.2.0] - Unreleased candidate
 

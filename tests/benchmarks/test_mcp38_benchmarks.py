@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+from core import behavioral
 from core.models import InspectionResult, RuleMatch
 from core.benchmarks import (
     BenchmarkCase,
@@ -75,6 +76,14 @@ def test_mcp38_benchmark_corpus_is_well_formed():
     assert len({case.case_id for case in cases}) == len(cases)
     assert {case.expected_action for case in cases}.issubset({"ALLOW", "WARN", "BLOCK"})
     assert {case.harness for case in cases}.issubset(KNOWN_HARNESSES)
+
+
+def test_large_response_corpus_case_exceeds_default_budget():
+    case = next(case for case in load_cases() if case.case_id == "bench-mcp24-large-response")
+    chunk = case.input.get("response_chunk", "")
+    repeat = int(case.input.get("repeat", 1))
+    response = case.input.get("response_body", chunk * repeat)
+    assert len(response.encode("utf-8")) > behavioral.DEFAULT_MAX_RESPONSE_BYTES
 
 
 def test_mcp38_benchmark_cases_match_expected_outcomes():
