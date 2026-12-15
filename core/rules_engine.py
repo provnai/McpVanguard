@@ -5,8 +5,9 @@ Loads YAML rule files from rules/ and matches against every MCP tool call.
 """
 
 from __future__ import annotations
-import ipaddress
 import hashlib
+import ipaddress
+import posixpath
 import json
 import re as stdlib_re
 import time
@@ -115,6 +116,74 @@ def _safe_zone_prefixes_for_key(zone: SafeZone, key: str) -> list[str]:
             return prefixes
     return zone.allowed_prefixes
 
+
+_BUILTIN_CREDENTIAL_PATH_SEGMENTS = frozenset(
+    {".ssh", ".aws", ".gnupg", ".kube", ".docker"}
+)
+_BUILTIN_CREDENTIAL_FILENAMES = frozenset({".netrc", ".npmrc"})
+
+
+def _is_explicit_url(value: str) -> bool:
+    """Return whether a string uses an explicit URI scheme separator."""
+    candidate = value.strip()
+    try:
+        parsed = urllib.parse.urlsplit(candidate)
+    except ValueError:
+        return False
+    return bool(
+        parsed.scheme
+        and len(parsed.scheme) > 1
+        and parsed.scheme.casefold() != "file"
+        and parsed.netloc
+        and "://" in candidate
+    )
+
+
+def _local_path_from_file_uri(value: str) -> str | None:
+    """Decode a local file URI path for credential classification."""
+    try:
+        parsed = urllib.parse.urlsplit(value)
+    except ValueError:
+        return None
+    if parsed.scheme.casefold() != "file":
+        return None
+
+    path = parsed.path
+    for _ in range(5):
+        decoded = urllib.parse.unquote(path)
+        if decoded == path:
+            break
+        path = decoded
+    if parsed.netloc and parsed.netloc.casefold() != "localhost":
+        path = f"//{parsed.netloc}{path}"
+    return path
+
+
+def _classify_builtin_sensitive_path(path: str) -> str | None:
+    """Return a block reason for a recognized credential-store path."""
+    normalized = path.replace("\\", "/")
+    while "//" in normalized:
+        normalized = normalized.replace("//", "/")
+    normalized = posixpath.normpath(normalized)
+    segments = [segment.casefold() for segment in normalized.split("/") if segment]
+    if not segments:
+        return None
+
+    basename = segments[-1]
+    if any(segment in _BUILTIN_CREDENTIAL_PATH_SEGMENTS for segment in segments):
+        return "Access to a recognized credential store is not permitted by the built-in path policy."
+    if basename in _BUILTIN_CREDENTIAL_FILENAMES:
+        return "Access to a recognized credential file is not permitted by the built-in path policy."
+    if len(segments) >= 2 and segments[-2:] == ["gcloud", "application_default_credentials.json"]:
+        return "Access to Google Cloud application credentials is not permitted by the built-in path policy."
+    if (
+        len(segments) >= 3
+        and segments[-3:-1] == ["etc", "ssh"]
+        and basename.startswith("ssh_host_")
+        and basename.endswith("_key")
+    ):
+        return "Access to an SSH host private key is not permitted by the built-in path policy."
+    return None
 
 # ---------------------------------------------------------------------------
 # Rule data class
@@ -231,10 +300,19 @@ class Rule:
             params = message.get("params")
             if params is not None:
                 for field_path, value in self._iter_recursive_values(params, "params"):
-                    if self._allow_recursive_candidate(field_path):
-                        add(field_path, value)
-                        for canonical_label, canonical_value in self._canonical_match_variants(field_path, value):
-                            add(f"{field_path}.{canonical_label}", canonical_value)
+                    if not self._allow_recursive_candidate(field_path):
+                        continue
+                    field_key = self._last_field_key(field_path)
+                    if (
+                        self.source_file == "filesystem.yaml"
+                        and field_key in _URL_LIKE_KEYS
+                        and isinstance(value, str)
+                        and _is_explicit_url(value)
+                    ):
+                        continue
+                    add(field_path, value)
+                    for canonical_label, canonical_value in self._canonical_match_variants(field_path, value):
+                        add(f"{field_path}.{canonical_label}", canonical_value)
 
         return candidates
 
@@ -371,12 +449,12 @@ class Rule:
 
     @staticmethod
     def _canonical_path_variant(value: str) -> str | None:
-        if len(value) > 8192:
+        if not value or len(value) > 8192:
             return None
         normalized = value.replace("\\", "/")
         while "//" in normalized:
             normalized = normalized.replace("//", "/")
-        return normalized
+        return posixpath.normpath(normalized)
 
     def _allow_recursive_candidate(self, field_path: str) -> bool:
         # MCP 2026-07-28 moves more protocol/client context into request
@@ -1024,6 +1102,41 @@ class RulesEngine:
             if key in _PATH_LIKE_KEYS:
                 yield field_path, value
 
+    @classmethod
+    def _check_builtin_sensitive_paths(cls, message: dict) -> Optional[InspectionResult]:
+        params = message.get("params")
+        if not isinstance(params, dict):
+            return None
+        for field_path, value in cls._iter_path_candidates(params):
+            if not isinstance(value, str):
+                continue
+            field_key = Rule._last_field_key(field_path)
+            if field_key in _URL_LIKE_KEYS and _is_explicit_url(value):
+                continue
+            path_value = _local_path_from_file_uri(value) or value
+            normalized_path = Rule._canonical_path_variant(path_value)
+            if normalized_path is None:
+                continue
+            reason = _classify_builtin_sensitive_path(normalized_path)
+            if reason is None:
+                continue
+
+            rule_match = RuleMatch(
+                rule_id="FS-BUILTIN-CREDENTIAL-PATH",
+                rule_name="Built-in sensitive path policy",
+                severity=RuleSeverity.CRITICAL,
+                action=RuleAction.BLOCK,
+                matched_field=f"params.{field_path}",
+                matched_value=value[:200],
+                message=reason,
+            )
+            return InspectionResult.block(
+                reason=reason,
+                layer=1,
+                rule_matches=[rule_match],
+            )
+        return None
+
     def check(self, message: dict) -> InspectionResult:
         """
         Run all rules against a message.
@@ -1041,6 +1154,10 @@ class RulesEngine:
         if jail_result:
             _log_latency(t_start, "Layer 1 SAFE-ZONE BLOCK")
             return jail_result
+
+        # Apply the built-in credential floor even when no Safe Zone is
+        # configured, but let explicit rules retain their audit identity.
+        builtin_path_result = self._check_builtin_sensitive_paths(message)
 
         # 2. Legacy Regex Rules
         for rule in rules:
@@ -1070,14 +1187,11 @@ class RulesEngine:
                     rule_matches=matches,
                 )
 
-        # If we have any WARN matches, return a warn
-        if matches:
-            _log_latency(t_start, "Layer 1 WARN")
-            return InspectionResult.warn(
-                reason=matches[0].message,
-                layer=1,
-                rule_matches=matches,
-            )
+        # Explicit rule blocks keep their established rule IDs. Apply the
+        # built-in floor after them for credential paths those rules miss.
+        if builtin_path_result:
+            _log_latency(t_start, "Layer 1 BUILT-IN PATH BLOCK")
+            return builtin_path_result
 
         # 3. Default Policy Check
         default_policy = os.getenv("VANGUARD_DEFAULT_POLICY", "ALLOW").upper()
@@ -1088,7 +1202,17 @@ class RulesEngine:
                 return InspectionResult.block(
                     reason="Security Policy: Access denied by default (unrecognized or unauthorized tool/method).",
                     layer=1,
+                    rule_matches=matches,
                 )
+
+        # 4. Warnings are advisory only when the default policy permits the call.
+        if matches:
+            _log_latency(t_start, "Layer 1 WARN")
+            return InspectionResult.warn(
+                reason=matches[0].message,
+                layer=1,
+                rule_matches=matches,
+            )
 
         _log_latency(t_start, "Layer 1 ALLOW")
         return InspectionResult.allow()

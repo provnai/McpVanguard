@@ -18,7 +18,7 @@ from core.management import _principal_has_admin
 from core.models import AuthPrincipal, InspectionResult, RuleMatch, SafeZone, make_block_response
 from core.proxy import MAX_PENDING_SERVER_REQUESTS, ProxyConfig, VanguardProxy
 from core.risk import EnforcementLevel, RiskEngine
-from core.rules_engine import RulesEngine
+from core.rules_engine import Rule, RulesEngine
 from core.session import SessionState
 from core import signing
 from core.vex_client import _build_risk_summary
@@ -46,6 +46,168 @@ def test_path_argument_aliases_and_unicode_keys_hit_safe_zone_policy():
             })
             assert not result.allowed, (tool_name, key)
             assert result.rule_matches[0].rule_id == "VANGUARD-SAFEZONE-001"
+
+
+def test_sensitive_path_policy_normalizes_and_covers_credential_stores(monkeypatch, tmp_path):
+    monkeypatch.setenv("VANGUARD_PROFILE", "balanced")
+    monkeypatch.setenv("VANGUARD_DEFAULT_POLICY", "ALLOW")
+    engine = RulesEngine(rules_dir="rules")
+    monkeypatch.setattr(engine, "safe_zones", [])
+
+    blocked_paths = [
+        ("/etc/./passwd", "FS-001"),
+        ("/etc//./passwd", "FS-001"),
+        (r"C:\\etc\\.\\passwd", "FS-001"),
+        ("/etc/ssh/ssh_host_ed25519_key", "FS-BUILTIN-CREDENTIAL-PATH"),
+        ("~/.ssh", "FS-BUILTIN-CREDENTIAL-PATH"),
+        ("~/.gnupg", "FS-BUILTIN-CREDENTIAL-PATH"),
+        ("~/.aws/config", "FS-BUILTIN-CREDENTIAL-PATH"),
+        ("~/.kube/config", "FS-BUILTIN-CREDENTIAL-PATH"),
+        (r"C:\\Users\\alice\\.docker\\config.json", "FS-BUILTIN-CREDENTIAL-PATH"),
+        ("~/.netrc", "FS-BUILTIN-CREDENTIAL-PATH"),
+        ("project/.npmrc", "FS-BUILTIN-CREDENTIAL-PATH"),
+        ("~/.config/gcloud/application_default_credentials.json", "FS-BUILTIN-CREDENTIAL-PATH"),
+        ("file:///home/user/.ssh/id_rsa", "FS-002"),
+    ]
+    for path, expected_rule in blocked_paths:
+        result = engine.check({
+            "jsonrpc": "2.0",
+            "id": 8,
+            "method": "tools/call",
+            "params": {"name": "read_file", "arguments": {"path": path}},
+        })
+        assert not result.allowed, path
+        assert result.rule_matches[0].rule_id == expected_rule, path
+
+    legacy_ssh_path = engine.check({
+        "jsonrpc": "2.0",
+        "id": 16,
+        "method": "tools/call",
+        "params": {"name": "read_file", "arguments": {"path": "/home/user/.ssh/id_rsa"}},
+    })
+    assert not legacy_ssh_path.allowed
+    assert legacy_ssh_path.rule_matches[0].rule_id == "FS-002"
+
+    top_level_path = engine.check({
+        "jsonrpc": "2.0",
+        "id": 12,
+        "method": "tools/call",
+        "params": {"name": "read_file", "path": "/etc/./passwd"},
+    })
+    assert not top_level_path.allowed
+    assert top_level_path.rule_matches[0].rule_id == "FS-001"
+
+    for request_id, target in enumerate(
+        ("/home/user/.kube/config", "C://Users/alice/.kube/config"),
+        start=14,
+    ):
+        target_alias = engine.check({
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "method": "tools/call",
+            "params": {"name": "read_file", "arguments": {"target": target}},
+        })
+        assert not target_alias.allowed, target
+        assert target_alias.rule_matches[0].rule_id == "FS-BUILTIN-CREDENTIAL-PATH", target
+
+    benign_git_config = engine.check({
+        "jsonrpc": "2.0",
+        "id": 10,
+        "method": "tools/call",
+        "params": {"name": "read_file", "arguments": {"path": "/workspace/project/.gitconfig"}},
+    })
+    assert benign_git_config.allowed
+
+    hosts_read = engine.check({
+        "jsonrpc": "2.0",
+        "id": 9,
+        "method": "tools/call",
+        "params": {"name": "read_file", "arguments": {"path": "/etc/./hosts"}},
+    })
+    assert hosts_read.allowed
+
+    remote_url = engine.check({
+        "jsonrpc": "2.0",
+        "id": 13,
+        "method": "tools/call",
+        "params": {"name": "fetch_url", "arguments": {"url": "https://example.test/.ssh/id_ed25519"}},
+    })
+    assert remote_url.allowed
+
+    file_uri_root = str(tmp_path)
+    kube_config = tmp_path / ".kube" / "config"
+    kube_config.parent.mkdir()
+    kube_config.write_text("synthetic kube config", encoding="utf-8")
+    ssh_key = tmp_path / ".ssh" / "id_ed25519"
+    ssh_key.parent.mkdir()
+    ssh_key.write_text("synthetic test key", encoding="utf-8")
+    encoded_kube_uri = kube_config.as_uri().replace(".kube", "%2Ekube")
+    ssh_resource_uri = ssh_key.as_uri()
+    monkeypatch.setattr(
+        engine,
+        "safe_zones",
+        [SafeZone(tool="read_resource", allowed_prefixes=[file_uri_root], recursive=True)],
+    )
+    ssh_file_resource = engine.check({
+        "jsonrpc": "2.0",
+        "id": 18,
+        "method": "resources/read",
+        "params": {"uri": ssh_resource_uri},
+    })
+    assert not ssh_file_resource.allowed
+    assert ssh_file_resource.rule_matches[0].rule_id == "FS-002"
+
+    encoded_file_resource = engine.check({
+        "jsonrpc": "2.0",
+        "id": 17,
+        "method": "resources/read",
+        "params": {"uri": encoded_kube_uri},
+    })
+    assert not encoded_file_resource.allowed
+    assert encoded_file_resource.rule_matches[0].rule_id == "FS-BUILTIN-CREDENTIAL-PATH"
+
+    traversal = engine.check({
+        "jsonrpc": "2.0",
+        "id": 11,
+        "method": "tools/call",
+        "params": {"name": "read_file", "arguments": {"path": "/workspace/../tmp/file.txt"}},
+    })
+    assert not traversal.allowed
+    assert traversal.rule_matches[0].rule_id == "FS-003"
+
+
+def test_warn_match_does_not_override_default_deny(monkeypatch):
+    monkeypatch.setenv("VANGUARD_DEFAULT_POLICY", "DENY")
+    engine = RulesEngine(rules_dir="rules")
+    monkeypatch.setattr(engine, "safe_zones", [])
+    engine.rules = [
+        Rule(
+            {
+                "id": "TEST-ADVISORY-WARN",
+                "severity": "MEDIUM",
+                "action": "WARN",
+                "match_fields": ["params.arguments.path"],
+                "pattern": "review-me",
+                "message": "Advisory warning only.",
+            },
+            "test.yaml",
+        )
+    ]
+    message = {
+        "jsonrpc": "2.0",
+        "id": 15,
+        "method": "tools/call",
+        "params": {"name": "custom_tool", "arguments": {"path": "/workspace/review-me"}},
+    }
+
+    denied = engine.check(message)
+    assert denied.action == "BLOCK"
+    assert denied.rule_matches[0].rule_id == "TEST-ADVISORY-WARN"
+
+    monkeypatch.setenv("VANGUARD_DEFAULT_POLICY", "ALLOW")
+    warned = engine.check(message)
+    assert warned.action == "WARN"
+    assert warned.allowed
 
 
 def test_official_filesystem_profile_covers_path_tools_and_multiple_paths():
