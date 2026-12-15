@@ -1210,6 +1210,24 @@ async def test_non_object_upstream_json_is_dropped_without_crashing():
     proxy._write_to_agent.assert_not_awaited()
 
 
+@pytest.mark.parametrize(
+    ("configured_timeout", "expected_timeout"),
+    [(2.0, 5.0), (20.0, 22.0)],
+)
+def test_outer_inspection_watchdog_tracks_semantic_budget(configured_timeout, expected_timeout):
+    config = ProxyConfig()
+    config.semantic_enabled = True
+    config.behavioral_enabled = False
+    proxy = VanguardProxy(server_command=["dummy"], config=config)
+
+    with patch("core.proxy.semantic._get_settings") as get_settings:
+        get_settings.return_value.timeout = configured_timeout
+        assert proxy._inspection_timeout_secs() == expected_timeout
+
+    config.semantic_enabled = False
+    assert proxy._inspection_timeout_secs() == 5.0
+
+
 @pytest.mark.asyncio
 async def test_outer_inspection_timeout_is_not_swallowed_by_semantic_task():
     config = ProxyConfig()
