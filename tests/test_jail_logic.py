@@ -14,20 +14,23 @@ from pathlib import Path
 class TestJailLogic(unittest.TestCase):
 
     @patch("platform.system")
-    def test_allow_within_zone(self, mock_system):
+    @patch("core.jail._get_final_path_windows_status")
+    def test_allow_within_zone(self, mock_final_path, mock_system):
         """Test that a path within an allowed prefix is accepted (string check)."""
         mock_system.return_value = "Windows"
+        # Simulate handle canonicalization while keeping this test portable.
+        mock_final_path.side_effect = lambda p: (p, False)
         allowed = ["C:/Users/test/projects", "/home/user/project"]
         self.assertTrue(check_path_jail("C:/Users/test/projects/file.txt", allowed))
         self.assertTrue(check_path_jail("/home/user/project/sub/dir", allowed))
 
     @patch("platform.system")
-    @patch("core.jail._get_final_path_windows")
+    @patch("core.jail._get_final_path_windows_status")
     def test_block_outside_zone(self, mock_final_path, mock_system):
         """Test that a path outside all allowed prefixes is blocked."""
         mock_system.return_value = "Windows"
         # Mock so canonicalization returns the paths as-is (deterministic)
-        mock_final_path.side_effect = lambda p: p
+        mock_final_path.side_effect = lambda p: (p, False)
         allowed = ["C:\\Users\\test\\projects"]
         self.assertFalse(check_path_jail("C:\\Windows\\System32\\config", allowed))
 
@@ -118,33 +121,65 @@ class TestWindowsHardening(unittest.TestCase):
         self.assertFalse(_block_windows_bypass_patterns("C:/Users/test/project/file.txt"))
 
     @patch("platform.system")
-    @patch("core.jail._get_final_path_windows")
-    def test_windows_canonical_resolution(self, mock_final_path, mock_system):
+    @patch("core.jail._get_final_path_windows_status")
+    @patch("core.jail.os.path.abspath", side_effect=lambda path: path)
+    def test_windows_canonical_resolution(self, _mock_abspath, mock_final_path, mock_system):
         """Test that GetFinalPathNameByHandleW result is used for prefix matching."""
         mock_system.return_value = "Windows"
         # Simulate: 8.3 shortname PROGRA~1 resolves to 'Program Files'
-        mock_final_path.side_effect = lambda p: {
+        mock_final_path.side_effect = lambda p: ({
             "C:\\PROGRA~1\\App\\file.txt": "C:\\Program Files\\App\\file.txt",
             "C:\\Program Files\\App": "C:\\Program Files\\App",
-        }.get(p, p)
+        }.get(p, p), False)
 
         allowed = ["C:\\Program Files\\App"]
         # Even though the agent used 8.3 shortname, it resolves to the right place
         self.assertTrue(check_path_jail("C:\\PROGRA~1\\App\\file.txt", allowed))
 
     @patch("platform.system")
-    @patch("core.jail._get_final_path_windows")
-    def test_windows_shortname_outside_zone_blocked(self, mock_final_path, mock_system):
+    @patch("core.jail._get_final_path_windows_status")
+    @patch("core.jail.os.path.abspath", side_effect=lambda path: path)
+    def test_windows_shortname_outside_zone_blocked(self, _mock_abspath, mock_final_path, mock_system):
         """Test that a 8.3 shortname resolving OUTSIDE the zone is blocked."""
         mock_system.return_value = "Windows"
         # Simulate: shortname resolves to a completely different path
-        mock_final_path.side_effect = lambda p: {
+        mock_final_path.side_effect = lambda p: ({
             "C:\\WINDOW~1\\sys.txt": "C:\\Windows\\System32\\sys.txt",
             "C:\\Users\\project": "C:\\Users\\project",
-        }.get(p, p)
+        }.get(p, p), False)
 
         allowed = ["C:\\Users\\project"]
         self.assertFalse(check_path_jail("C:\\WINDOW~1\\sys.txt", allowed))
+
+    @patch("platform.system")
+    @patch("core.jail._get_final_path_windows_status")
+    @patch("core.jail.os.path.abspath", side_effect=lambda path: path)
+    def test_windows_missing_target_uses_canonical_existing_parent(
+        self, _mock_abspath, mock_final_path, mock_system
+    ):
+        """A missing file under an 8.3 root must compare in canonical form."""
+        mock_system.return_value = "Windows"
+        short_root = r"C:\Users\RUNNER~1\AppData\Local\Temp\job\output"
+        new_file = short_root + r"\report.txt"
+        long_root = r"C:\Users\runneradmin\AppData\Local\Temp\job\output"
+        mock_final_path.side_effect = lambda path: (
+            (None, True) if path == new_file else (long_root, False)
+        )
+
+        self.assertTrue(check_path_jail(new_file, [short_root], allow_create=True))
+
+    @patch("platform.system")
+    @patch("core.jail._get_final_path_windows_status")
+    @patch("core.jail.os.path.abspath", side_effect=lambda path: path)
+    def test_windows_existing_uncanonicalizable_path_fails_closed(
+        self, _mock_abspath, mock_final_path, mock_system
+    ):
+        mock_system.return_value = "Windows"
+        mock_final_path.return_value = (None, False)
+
+        self.assertFalse(
+            check_path_jail(r"C:\Users\project\file.txt", [r"C:\Users\project"])
+        )
 
 
     @unittest.skipUnless(platform.system() == "Windows", "Windows-only real handle test")
@@ -161,6 +196,13 @@ class TestWindowsHardening(unittest.TestCase):
                     self.assertEqual(actual.casefold(), str(path.resolve()).casefold())
 
             self.assertIsNone(_get_final_path_windows(str(directory / "missing.txt")))
+            self.assertTrue(
+                check_path_jail(
+                    str(directory / "new-subdir" / "new-file.txt"),
+                    [str(directory)],
+                    allow_create=True,
+                )
+            )
 
 
 if __name__ == "__main__":

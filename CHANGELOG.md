@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.2.5] - Unreleased candidate
 
 ### Security
+- Canonicalize missing Windows Safe Zone targets through the nearest existing handle so short-name roots do not cause false denials; fail closed when an existing path cannot be canonicalized.
 - Honor the configured semantic-inspection time budget across the proxy timeout and retry path; report backend failures as fail-closed inspection errors without assigning an invented risk score.
 - Normalize covered local filesystem paths before credential classification and enforce a built-in deny floor for high-risk credential locations. Preserve explicit signed-rule decisions and ensure advisory WARN responses cannot override a default-deny rule.
 - Extend name-based scope gates to common filesystem, shell, HTTP, and namespaced MCP tool names; support exact operator mappings and an optional required scope for otherwise-unmapped names.
