@@ -191,6 +191,11 @@ def test_semantic_timeout_rejects_nonfinite_environment_value(monkeypatch):
     assert semantic._get_settings().timeout == semantic.TIMEOUT
 
 
+def test_semantic_timeout_caps_large_environment_value(monkeypatch):
+    monkeypatch.setenv("VANGUARD_SEMANTIC_TIMEOUT_SECS", "3600")
+    assert semantic._get_settings().timeout == semantic.MAX_SEMANTIC_TIMEOUT_SECS
+
+
 @pytest.mark.asyncio
 async def test_semantic_async_timeout_honors_fail_closed(base_settings, monkeypatch):
     from dataclasses import replace
