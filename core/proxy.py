@@ -70,6 +70,8 @@ logger = logging.getLogger(__name__)
 # client to service. These are stored until the client returns a correlated
 # JSON-RPC response.
 MAX_PENDING_SERVER_REQUESTS = 64
+DEFAULT_INSPECTION_TIMEOUT_SECS = 5.0
+SEMANTIC_INSPECTION_TIMEOUT_MARGIN_SECS = 2.0
 
 
 def _reject_json_constant(value: str) -> None:
@@ -1266,6 +1268,19 @@ class VanguardProxy:
     # Agent → Server pump
     # -----------------------------------------------------------------------
 
+    def _inspection_timeout_secs(self) -> float:
+        """Return a finite outer deadline that leaves room for semantic fail-closed handling."""
+        if not (self.config.semantic_enabled or self._semantic_forced):
+            return DEFAULT_INSPECTION_TIMEOUT_SECS
+
+        semantic_timeout = semantic._get_settings().timeout
+        if not math.isfinite(semantic_timeout) or semantic_timeout < 0:
+            return DEFAULT_INSPECTION_TIMEOUT_SECS
+        return max(
+            DEFAULT_INSPECTION_TIMEOUT_SECS,
+            semantic_timeout + SEMANTIC_INSPECTION_TIMEOUT_MARGIN_SECS,
+        )
+
     async def _pump_agent_to_server(self):
         loop = asyncio.get_event_loop()
 
@@ -1721,10 +1736,12 @@ class VanguardProxy:
                         {"rule": finding.rule_id, "evidence": finding.evidence},
                     )
 
-            # Inspect the message (with 5s Fail-Closed timeout)
+            # Keep the outer watchdog beyond the semantic scorer's configured budget.
+            inspection_timeout = self._inspection_timeout_secs()
             try:
                 result = await asyncio.wait_for(
-                    self._inspect_message(normalized_message, preflight_result=preflight_result), timeout=5.0
+                    self._inspect_message(normalized_message, preflight_result=preflight_result),
+                    timeout=inspection_timeout,
                 )
             except asyncio.TimeoutError:
                 logger.error(f"[Vanguard] Inspection TIMEOUT (Fail-Closed) for {method}")
