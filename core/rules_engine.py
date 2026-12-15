@@ -1165,12 +1165,9 @@ class RulesEngine:
         # Apply built-in protections for common credential stores even when
         # the operator has not configured a Safe Zone for this tool.
         builtin_path_result = self._check_builtin_sensitive_paths(message)
-        if builtin_path_result and builtin_path_result.action == "BLOCK":
-            _log_latency(t_start, "Layer 1 BUILT-IN PATH BLOCK")
-            return builtin_path_result
-        builtin_warning_matches = (
-            builtin_path_result.rule_matches if builtin_path_result else []
-        )
+        # Keep the built-in result pending while explicit rules run so their
+        # more specific rule IDs and messages remain authoritative.
+
 
         # 2. Legacy Regex Rules
         for rule in rules:
@@ -1200,8 +1197,14 @@ class RulesEngine:
                     rule_matches=matches,
                 )
 
+        # Let explicit signed rules retain precedence and audit identity.
+        if builtin_path_result and builtin_path_result.action == "BLOCK":
+            _log_latency(t_start, "Layer 1 BUILT-IN PATH BLOCK")
+            return builtin_path_result
+        if builtin_path_result:
+            matches.extend(builtin_path_result.rule_matches)
+
         # Advisory warnings do not authorize a call under default-deny.
-        matches.extend(builtin_warning_matches)
 
         # 3. Default Policy Check
         default_policy = os.getenv("VANGUARD_DEFAULT_POLICY", "ALLOW").upper()
