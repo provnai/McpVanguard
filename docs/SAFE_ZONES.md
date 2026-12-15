@@ -208,7 +208,7 @@ Hosted single-purpose tool:
 
 The rules layer also blocks selected credential-bearing path arguments even when no Safe Zone is configured for the tool. The current built-in path floor recognizes the `.ssh`, `.aws`, `.gnupg`, `.kube`, and `.docker` directories; `.netrc` and `.npmrc`; Google Cloud `application_default_credentials.json`; and SSH host private keys under `/etc/ssh`.
 
-Path matching normalizes slash direction and lexical dot segments such as `/etc/./passwd`, while retaining the original path value for traversal checks. These are string-level checks on covered path arguments: they do not read file contents, resolve symlinks, or provide OS-level isolation. Absolute URL values in URL-like fields are excluded from filesystem-path matching, while local path values in the ambiguous `target` field still receive checks. Generic `.gitconfig` paths are not blocked by filename alone.
+Path matching normalizes slash direction and lexical dot segments such as `/etc/./passwd`, while retaining the original path value for traversal checks. Local `file://` URIs are decoded before credential classification; absolute remote URL values in URL-like fields are excluded from filesystem-path matching, while local path values in the ambiguous `target` field still receive checks. These are string-level checks on covered path arguments: they do not read file contents, resolve symlinks, or provide OS-level isolation. Generic `.gitconfig` paths are not blocked by filename alone.
 
 ## Release Claim Guidance
 
