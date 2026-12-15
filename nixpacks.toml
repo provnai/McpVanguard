@@ -3,7 +3,7 @@
 
 [phases.setup]
 # google-re2 is a native extension; provide its runtime library and C++ ABI library.
-nixPkgs = ["python311", "nodejs_20", "gcc", "re2"]
+nixPkgs = ["python311", "nodejs_24", "gcc", "re2"]
 nixLibs = ["stdenv.cc.cc.lib"]
 
 [phases.install]

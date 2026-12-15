@@ -12,6 +12,8 @@ Deploy the full McpVanguard stack in one click:
 
 - A [Railway Account](https://railway.app/)
 - The MCP server command you want to protect (e.g., `npx -y @modelcontextprotocol/server-filesystem@2.4.3 /app/data`)
+
+The documented filesystem server `2.4.3` example requires Node.js 24 or later. The Railway Nixpacks image includes Node.js 24 for this example.
 - *(Optional)* `receipt_v1` JSONL emission for offline-verifiable runtime evidence with `mcp-receipt`
 
 ---

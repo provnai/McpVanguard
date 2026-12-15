@@ -40,3 +40,14 @@ def test_railway_image_smokes_the_required_re2_runtime():
         "import re2" in command and "re2.search" in command
         for command in install_commands
     )
+
+
+def test_railway_filesystem_example_uses_supported_node_runtime():
+    setup = NIXPACKS["phases"]["setup"]
+    assert "nodejs_24" in setup["nixPkgs"]
+
+    deployment_guide = (ROOT / "docs" / "railway-deployment-guide.md").read_text(
+        encoding="utf-8"
+    )
+    assert "server-filesystem@2.4.3" in deployment_guide
+    assert "requires Node.js 24 or later" in deployment_guide
