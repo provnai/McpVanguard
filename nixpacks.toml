@@ -2,14 +2,16 @@
 # Explicitly defines the environment for Railway / Nixpacks.
 
 [phases.setup]
-nixPkgs = ["python311", "nodejs_20", "gcc"]
+# google-re2 is a native extension; provide the RE2 runtime library in the image.
+nixPkgs = ["python311", "nodejs_20", "gcc", "re2"]
 
 [phases.install]
 cmds = [
   "npm install",
   "python3 -m venv /opt/venv",
   "/opt/venv/bin/pip install --upgrade pip",
-  "/opt/venv/bin/pip install .[full]"
+  "/opt/venv/bin/pip install .[full]",
+  "/opt/venv/bin/python3 -c \"import re2; assert re2.search('probe', 'probe')\""
 ]
 
 [start]
