@@ -1086,7 +1086,7 @@ class RulesEngine:
         for field_path, value in cls._iter_path_candidates(arguments):
             if not isinstance(value, str):
                 continue
-            normalized_path = cls._canonical_path_variant(value)
+            normalized_path = Rule._canonical_path_variant(value)
             if normalized_path is None:
                 continue
             classified = _classify_builtin_sensitive_path(normalized_path)
