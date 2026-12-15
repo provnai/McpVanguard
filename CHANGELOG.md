@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add regression coverage for credential-path aliases, URI decoding, remote URL values, default-deny precedence and Safe Zone boundaries.
 - Exercise the candidate wheel and source-only Windows evaluation kit in candidate-only CI; retain artifacts briefly for independent verification.
 - Update the MCP-38 large-response case to exceed the new default budget and keep BEH-004 benchmark coverage aligned with the release candidate.
+- Run candidate-only release validation on the final 2.2.5 candidate: Linux and Windows native-versus-gateway evidence, source distribution metadata, and the Windows filesystem kit; retain artifacts for seven days.
 
 ## [filesystem-evaluation-kit-v1.2.0] - Unreleased candidate
 
