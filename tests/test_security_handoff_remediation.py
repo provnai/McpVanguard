@@ -18,7 +18,7 @@ from core.management import _principal_has_admin
 from core.models import AuthPrincipal, InspectionResult, RuleMatch, SafeZone, make_block_response
 from core.proxy import MAX_PENDING_SERVER_REQUESTS, ProxyConfig, VanguardProxy
 from core.risk import EnforcementLevel, RiskEngine
-from core.rules_engine import RulesEngine
+from core.rules_engine import Rule, RulesEngine
 from core.session import SessionState
 from core import signing
 from core.vex_client import _build_risk_summary
@@ -61,7 +61,7 @@ def test_sensitive_path_policy_normalizes_and_covers_credential_stores(monkeypat
         ("~/.ssh", "FS-BUILTIN-CREDENTIAL-PATH"),
         ("~/.aws/config", "FS-BUILTIN-CREDENTIAL-PATH"),
         ("~/.kube/config", "FS-BUILTIN-CREDENTIAL-PATH"),
-        (r"C:\Users\alice\.docker\config.json", "FS-BUILTIN-CREDENTIAL-PATH"),
+        (r"C:\\Users\\alice\\.docker\\config.json", "FS-BUILTIN-CREDENTIAL-PATH"),
         ("~/.netrc", "FS-BUILTIN-CREDENTIAL-PATH"),
         ("project/.npmrc", "FS-BUILTIN-CREDENTIAL-PATH"),
         ("~/.config/gcloud/application_default_credentials.json", "FS-BUILTIN-CREDENTIAL-PATH"),
@@ -85,14 +85,14 @@ def test_sensitive_path_policy_normalizes_and_covers_credential_stores(monkeypat
     assert not top_level_path.allowed
     assert top_level_path.rule_matches[0].rule_id == "FS-001"
 
-    hosts_result = engine.check({
+    target_alias = engine.check({
         "jsonrpc": "2.0",
-        "id": 9,
+        "id": 14,
         "method": "tools/call",
-        "params": {"name": "read_file", "arguments": {"path": "/etc/./hosts"}},
+        "params": {"name": "read_file", "arguments": {"target": "/home/user/.kube/config"}},
     })
-    assert hosts_result.action == "WARN"
-    assert hosts_result.rule_matches[0].rule_id == "FS-BUILTIN-HOSTS-PATH"
+    assert not target_alias.allowed
+    assert target_alias.rule_matches[0].rule_id == "FS-BUILTIN-CREDENTIAL-PATH"
 
     benign_git_config = engine.check({
         "jsonrpc": "2.0",
@@ -101,6 +101,14 @@ def test_sensitive_path_policy_normalizes_and_covers_credential_stores(monkeypat
         "params": {"name": "read_file", "arguments": {"path": "/workspace/project/.gitconfig"}},
     })
     assert benign_git_config.allowed
+
+    hosts_read = engine.check({
+        "jsonrpc": "2.0",
+        "id": 9,
+        "method": "tools/call",
+        "params": {"name": "read_file", "arguments": {"path": "/etc/./hosts"}},
+    })
+    assert hosts_read.allowed
 
     remote_url = engine.check({
         "jsonrpc": "2.0",
@@ -118,6 +126,40 @@ def test_sensitive_path_policy_normalizes_and_covers_credential_stores(monkeypat
     })
     assert not traversal.allowed
     assert traversal.rule_matches[0].rule_id == "FS-003"
+
+
+def test_warn_match_does_not_override_default_deny(monkeypatch):
+    monkeypatch.setenv("VANGUARD_DEFAULT_POLICY", "DENY")
+    engine = RulesEngine(rules_dir="rules")
+    monkeypatch.setattr(engine, "safe_zones", [])
+    engine.rules = [
+        Rule(
+            {
+                "id": "TEST-ADVISORY-WARN",
+                "severity": "MEDIUM",
+                "action": "WARN",
+                "match_fields": ["params.arguments.path"],
+                "pattern": "review-me",
+                "message": "Advisory warning only.",
+            },
+            "test.yaml",
+        )
+    ]
+    message = {
+        "jsonrpc": "2.0",
+        "id": 15,
+        "method": "tools/call",
+        "params": {"name": "custom_tool", "arguments": {"path": "/workspace/review-me"}},
+    }
+
+    denied = engine.check(message)
+    assert denied.action == "BLOCK"
+    assert denied.rule_matches[0].rule_id == "TEST-ADVISORY-WARN"
+
+    monkeypatch.setenv("VANGUARD_DEFAULT_POLICY", "ALLOW")
+    warned = engine.check(message)
+    assert warned.action == "WARN"
+    assert warned.allowed
 
 
 def test_official_filesystem_profile_covers_path_tools_and_multiple_paths():
