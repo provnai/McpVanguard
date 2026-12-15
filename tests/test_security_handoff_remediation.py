@@ -48,6 +48,59 @@ def test_path_argument_aliases_and_unicode_keys_hit_safe_zone_policy():
             assert result.rule_matches[0].rule_id == "VANGUARD-SAFEZONE-001"
 
 
+def test_sensitive_path_policy_normalizes_and_covers_credential_stores(monkeypatch):
+    monkeypatch.setenv("VANGUARD_DEFAULT_POLICY", "ALLOW")
+    engine = RulesEngine(rules_dir="rules")
+    monkeypatch.setattr(engine, "safe_zones", [])
+
+    blocked_paths = [
+        ("/etc/./passwd", "FS-001"),
+        ("/etc/ssh/ssh_host_ed25519_key", "FS-BUILTIN-CREDENTIAL-PATH"),
+        ("~/.ssh", "FS-BUILTIN-CREDENTIAL-PATH"),
+        ("~/.aws/config", "FS-BUILTIN-CREDENTIAL-PATH"),
+        ("~/.kube/config", "FS-BUILTIN-CREDENTIAL-PATH"),
+        (r"C:\Users\alice\.docker\config.json", "FS-BUILTIN-CREDENTIAL-PATH"),
+        ("~/.netrc", "FS-BUILTIN-CREDENTIAL-PATH"),
+        ("project/.npmrc", "FS-BUILTIN-CREDENTIAL-PATH"),
+        ("~/.config/gcloud/application_default_credentials.json", "FS-BUILTIN-CREDENTIAL-PATH"),
+    ]
+    for path, expected_rule in blocked_paths:
+        result = engine.check({
+            "jsonrpc": "2.0",
+            "id": 8,
+            "method": "tools/call",
+            "params": {"name": "read_file", "arguments": {"path": path}},
+        })
+        assert not result.allowed, path
+        assert result.rule_matches[0].rule_id == expected_rule, path
+
+    hosts_result = engine.check({
+        "jsonrpc": "2.0",
+        "id": 9,
+        "method": "tools/call",
+        "params": {"name": "read_file", "arguments": {"path": "/etc/./hosts"}},
+    })
+    assert hosts_result.action == "WARN"
+    assert hosts_result.rule_matches[0].rule_id == "FS-BUILTIN-HOSTS-PATH"
+
+    benign_git_config = engine.check({
+        "jsonrpc": "2.0",
+        "id": 10,
+        "method": "tools/call",
+        "params": {"name": "read_file", "arguments": {"path": "/workspace/project/.gitconfig"}},
+    })
+    assert benign_git_config.allowed
+
+    traversal = engine.check({
+        "jsonrpc": "2.0",
+        "id": 11,
+        "method": "tools/call",
+        "params": {"name": "read_file", "arguments": {"path": "/workspace/../tmp/file.txt"}},
+    })
+    assert not traversal.allowed
+    assert traversal.rule_matches[0].rule_id == "FS-003"
+
+
 def test_official_filesystem_profile_covers_path_tools_and_multiple_paths():
     profile_path = (
         Path(__file__).parent.parent
