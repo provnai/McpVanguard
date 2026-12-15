@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Evaluation kit
 - Keep published McpVanguard 2.2.4 and filesystem server 2.4.3 as the default Windows walkthrough target; allow a separately identified 2.2.5 candidate wheel for the same synthetic run.
-- Verify candidate wheel metadata and SHA-256, retain the existing dependency lock, run `pip check`, and report both the pinned package version and any explicit candidate override.
+- Keep the published 2.2.4 runtime pin as the default; add a hash-locked `google-re2` dependency required by the 2.2.5 candidate wheel, run `pip check`, and report the pinned package version and any explicit candidate override.
 - Add candidate-only CI evidence for the runtime wheel, source distribution, native-versus-gateway report, and Windows evaluation kit. No stable kit tag or package release is created by this candidate.
 
 ## [2.2.4] - 2026-12-09 (Security and Protocol Hardening)

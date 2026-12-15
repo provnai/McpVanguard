@@ -57,7 +57,7 @@ jobs:
           python -m build --sdist --outdir dist/sdist
           python -m twine check dist/*.whl dist/sdist/*.tar.gz
 
-      - name: Validate Windows filesystem-kit candidate with the 2.2.5 wheel
+      - name: Validate Windows filesystem-kit stable target and 2.2.5 candidate
         if: runner.os == 'Windows' && github.event_name == 'pull_request' && startsWith(github.head_ref, 'codex/release-candidate-v2.2.5-')
         shell: pwsh
         run: |
@@ -66,11 +66,19 @@ jobs:
           $npmCli = Join-Path $npmRoot 'node_modules/npm/bin/npm-cli.js'
           $wheelFiles = @(Get-ChildItem -LiteralPath dist -Filter '*.whl')
           if ($wheelFiles.Count -ne 1) { throw "Expected one candidate wheel; found $($wheelFiles.Count)" }
-          $evidencePath = Join-Path (Resolve-Path dist).Path 'filesystem-evaluation-kit-candidate.json'
-          & .\scripts\run_filesystem_walkthrough.ps1 -PythonExe (Get-Command python).Source -NodeExe (Get-Command node).Source -NpmCli $npmCli -McpVanguardWheel $wheelFiles[0].FullName -McpVanguardWheelVersion '2.2.5' | Set-Content -LiteralPath $evidencePath -Encoding utf8
+          $distRoot = (Resolve-Path dist).Path
+          $stableEvidencePath = Join-Path $distRoot 'filesystem-evaluation-kit-stable.json'
+          & .\scripts\run_filesystem_walkthrough.ps1 -PythonExe (Get-Command python).Source -NodeExe (Get-Command node).Source -NpmCli $npmCli | Set-Content -LiteralPath $stableEvidencePath -Encoding utf8
+          if (-not $?) { throw 'Windows stable filesystem evaluation kit failed' }
+          $stableReport = Get-Content -LiteralPath $stableEvidencePath -Raw | ConvertFrom-Json
+          if (-not $stableReport.passed -or $stableReport.mcpvanguard.version -ne '2.2.4' -or $null -ne $stableReport.candidate_wheel -or $stableReport.dependency_locks.python.locked_mcpvanguard_version -ne '2.2.4' -or $stableReport.dependency_locks.python.installed_mcpvanguard_version -ne '2.2.4' -or $stableReport.dependency_locks.python.candidate_override -ne $false) {
+            throw 'Windows stable kit report did not identify the published 2.2.4 target'
+          }
+          $candidateEvidencePath = Join-Path $distRoot 'filesystem-evaluation-kit-candidate.json'
+          & .\scripts\run_filesystem_walkthrough.ps1 -PythonExe (Get-Command python).Source -NodeExe (Get-Command node).Source -NpmCli $npmCli -McpVanguardWheel $wheelFiles[0].FullName -McpVanguardWheelVersion '2.2.5' | Set-Content -LiteralPath $candidateEvidencePath -Encoding utf8
           if (-not $?) { throw 'Windows candidate evaluation kit failed' }
-          $report = Get-Content -LiteralPath $evidencePath -Raw | ConvertFrom-Json
-          if (-not $report.passed -or $report.mcpvanguard.version -ne '2.2.5' -or $report.candidate_wheel.version -ne '2.2.5' -or $report.dependency_locks.python.locked_mcpvanguard_version -ne '2.2.4' -or $report.dependency_locks.python.candidate_override -ne $true) {
+          $candidateReport = Get-Content -LiteralPath $candidateEvidencePath -Raw | ConvertFrom-Json
+          if (-not $candidateReport.passed -or $candidateReport.mcpvanguard.version -ne '2.2.5' -or $candidateReport.candidate_wheel.version -ne '2.2.5' -or $candidateReport.dependency_locks.python.locked_mcpvanguard_version -ne '2.2.4' -or $candidateReport.dependency_locks.python.installed_mcpvanguard_version -ne '2.2.5' -or $candidateReport.dependency_locks.python.candidate_override -ne $true) {
             throw 'Windows candidate kit report did not identify the candidate and stable lock separately'
           }
 
@@ -102,6 +110,7 @@ jobs:
           path: |
             dist/*.whl
             dist/filesystem-evaluation-kit-candidate.json
+            dist/filesystem-evaluation-kit-stable.json
             scripts/filesystem_walkthrough.py
             scripts/filesystem_relay.py
             scripts/filesystem_probe.py

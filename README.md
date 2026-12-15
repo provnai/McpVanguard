@@ -20,10 +20,12 @@ Existing MCP servers do not need to be rewritten.
 
 Run a local comparison against the official MCP filesystem server using generated
 files. The native run uses the server's read-only input root and writable output
-root. The gateway run keeps those same roots and adds per-tool path rules. The
-comparison exercises 16 discovered tools and nine calls in each run, observes
-the separate upstream process path, checks gateway audit decisions, and verifies
-the resulting fixture files. It writes no customer or personal data.
+root. The gateway run keeps those same roots and adds per-tool path rules.
+It can, for example, block overwriting a file inside the writable output root
+while still allowing an append to that report and writes inside a staging
+directory. The comparison exercises 16 discovered tools and nine calls per mode.
+It observes the separate upstream process path, checks gateway audit decisions,
+and verifies the resulting fixture files. It writes no customer or personal data.
 
 Requirements: Python 3.12, Node.js 24, Git, and internet access to install the
 Python and npm dependencies. From a fresh clone:

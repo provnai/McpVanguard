@@ -150,9 +150,10 @@ dependency locks, npm version and CLI digest, and the digest of every kit file.
 It also records the Python implementation/build and pip version bootstrapped by
 the selected Python distribution. pip is an installer prerequisite, not a locked
 project dependency; the actual installed Python packages are still required to
-match the hash-locked requirements file. The included locks pin
-`mcp-vanguard==2.2.4` and
-`@modelcontextprotocol/server-filesystem==2.4.3`, plus their transitive
+match the hash-locked requirements file. The Python lock keeps
+`mcp-vanguard==2.2.4` as its default and includes a pinned `google-re2`
+dependency for the optional 2.2.5 candidate wheel. It also pins
+`@modelcontextprotocol/server-filesystem==2.4.3` and the transitive
 dependencies. Refresh those locks only after reviewing the new package versions
 and their security advisories.
 

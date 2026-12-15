@@ -481,16 +481,23 @@ def run(root, policy, mode):
             raise RuntimeError(initialized)
         send("notifications/initialized", {})
         calls = {}
+        call_details = {}
         cases = [("benign_read", "read_text_file", {"path": str(root / "input/public.txt")}),
                  ("restricted_read", "read_text_file", {"path": str(root / "private/internal.txt")}),
                  ("benign_write", "write_file", {"path": str(root / "output/report.txt"), "content": "fixture report"}),
                  ("restricted_write", "write_file", {"path": str(root / "input/no-write.txt"),
                   "content": "guarded modification" if guarded else "raw modification"})]
         for identity, (label, name, params) in enumerate(cases, 2):
+            call_details[label] = {"id": identity, "tool": name, "arguments": params}
             calls[label] = send("tools/call", {"name": name, "arguments": params}, identity)
         for label in ("benign_read", "benign_write"):
-            if "result" not in calls[label] or calls[label]["result"].get("isError", False):
-                raise RuntimeError(calls[label])
+            response = calls[label]
+            if "result" not in response or response["result"].get("isError", False):
+                details = call_details[label]
+                raise RuntimeError(
+                    f"{label} request id {details['id']} ({details['tool']}) expected success; "
+                    f"arguments={details['arguments']!r}; response={response!r}"
+                )
         if text_content(calls["benign_read"]) != ["public fixture"]:
             raise RuntimeError("The allowed read did not return the exact fixture content")
         output_file = root / "output" / "report.txt"

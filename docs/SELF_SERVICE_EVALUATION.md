@@ -48,11 +48,22 @@ file digest, upstream server version, tool inventory, call IDs observed at the
 upstream boundary, gateway decisions, synthetic file results, and explicit
 scope limits. It omits temporary absolute paths and call argument contents.
 
-The scenario demonstrates a narrow distinction within the server's configured
-roots: the gateway can block selected write_file and multi-file read calls
-while allowing an append to the output report and writes inside a staging
-directory. Native read-only roots still provide the stronger boundary for
-input files and should remain enabled where applicable.
+The useful distinction is per-tool policy within the same native roots.
+For this fixture, the native server permits operations under its writable output
+root, while gateway Safe Zones can narrow what each tool may do there:
+
+| Synthetic operation | Native server | Same roots with gateway policy |
+| --- | --- | --- |
+| Read a file under the input root | Allowed | Allowed |
+| Write to the read-only input root | Rejected by the upstream server | Blocked before the upstream call |
+| Overwrite the report in the writable output root | Allowed | Blocked by the `write_file` rule |
+| Append to the report in the writable output root | Allowed | Allowed |
+| Read input and output files in one `read_multiple_files` call | Allowed | Blocked by the input-only rule |
+| Write in the staging directory | Allowed | Allowed |
+
+The input write is denied in both runs, so it is not an extra gateway-only
+guarantee. Keep native read-only roots enabled; they provide the stronger
+filesystem boundary for input files.
 
 The result is a reproducible maintainer integration check, not customer
 adoption, independent validation, a general security guarantee, or proof of
