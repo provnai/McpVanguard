@@ -7,6 +7,7 @@ Loads YAML rule files from rules/ and matches against every MCP tool call.
 from __future__ import annotations
 import ipaddress
 import hashlib
+import posixpath
 import json
 import re as stdlib_re
 import time
@@ -114,6 +115,54 @@ def _safe_zone_prefixes_for_key(zone: SafeZone, key: str) -> list[str]:
         if normalize_field_key(configured_key).casefold() == key:
             return prefixes
     return zone.allowed_prefixes
+
+
+_BUILTIN_CREDENTIAL_PATH_SEGMENTS = frozenset({".ssh", ".aws", ".gnupg", ".kube", ".docker"})
+_BUILTIN_CREDENTIAL_FILENAMES = frozenset({".netrc", ".npmrc"})
+
+
+def _classify_builtin_sensitive_path(path: str) -> tuple[str, str] | None:
+    """Apply a small built-in floor for credential stores and host resolution files."""
+    normalized = path.replace("\\", "/")
+    while "//" in normalized:
+        normalized = normalized.replace("//", "/")
+    normalized = posixpath.normpath(normalized)
+    segments = [segment.casefold() for segment in normalized.split("/") if segment]
+    if not segments:
+        return None
+
+    basename = segments[-1]
+    if any(segment in _BUILTIN_CREDENTIAL_PATH_SEGMENTS for segment in segments):
+        return (
+            "BLOCK",
+            "Access to a recognized credential store is not permitted by the built-in path policy.",
+        )
+    if basename in _BUILTIN_CREDENTIAL_FILENAMES:
+        return (
+            "BLOCK",
+            "Access to a recognized credential file is not permitted by the built-in path policy.",
+        )
+    if segments[-3:] == [".config", "gcloud", "application_default_credentials.json"]:
+        return (
+            "BLOCK",
+            "Access to Google Cloud application credentials is not permitted by the built-in path policy.",
+        )
+    if (
+        len(segments) >= 3
+        and segments[-3:-1] == ["etc", "ssh"]
+        and basename.startswith("ssh_host_")
+        and basename.endswith("_key")
+    ):
+        return (
+            "BLOCK",
+            "Access to an SSH host private key is not permitted by the built-in path policy.",
+        )
+    if segments[-2:] == ["etc", "hosts"]:
+        return (
+            "WARN",
+            "Access to /etc/hosts can reveal or change host-resolution entries; review this workflow.",
+        )
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -371,12 +420,12 @@ class Rule:
 
     @staticmethod
     def _canonical_path_variant(value: str) -> str | None:
-        if len(value) > 8192:
+        if not value or len(value) > 8192:
             return None
         normalized = value.replace("\\", "/")
         while "//" in normalized:
             normalized = normalized.replace("//", "/")
-        return normalized
+        return posixpath.normpath(normalized)
 
     def _allow_recursive_candidate(self, field_path: str) -> bool:
         # MCP 2026-07-28 moves more protocol/client context into request
@@ -1024,6 +1073,56 @@ class RulesEngine:
             if key in _PATH_LIKE_KEYS:
                 yield field_path, value
 
+    @classmethod
+    def _check_builtin_sensitive_paths(cls, message: dict) -> Optional[InspectionResult]:
+        params = message.get("params")
+        if not isinstance(params, dict):
+            return None
+        arguments = params.get("arguments")
+        if not isinstance(arguments, dict):
+            return None
+
+        warning_match: RuleMatch | None = None
+        for field_path, value in cls._iter_path_candidates(arguments):
+            if not isinstance(value, str):
+                continue
+            normalized_path = cls._canonical_path_variant(value)
+            if normalized_path is None:
+                continue
+            classified = _classify_builtin_sensitive_path(normalized_path)
+            if classified is None:
+                continue
+
+            action, reason = classified
+            rule_match = RuleMatch(
+                rule_id=(
+                    "FS-BUILTIN-CREDENTIAL-PATH"
+                    if action == "BLOCK"
+                    else "FS-BUILTIN-HOSTS-PATH"
+                ),
+                rule_name="Built-in sensitive path policy",
+                severity=RuleSeverity.CRITICAL if action == "BLOCK" else RuleSeverity.MEDIUM,
+                action=RuleAction.BLOCK if action == "BLOCK" else RuleAction.WARN,
+                matched_field=f"params.arguments.{field_path}",
+                matched_value=value[:200],
+                message=reason,
+            )
+            if action == "BLOCK":
+                return InspectionResult.block(
+                    reason=reason,
+                    layer=1,
+                    rule_matches=[rule_match],
+                )
+            warning_match = rule_match
+
+        if warning_match is not None:
+            return InspectionResult.warn(
+                reason=warning_match.message,
+                layer=1,
+                rule_matches=[warning_match],
+            )
+        return None
+
     def check(self, message: dict) -> InspectionResult:
         """
         Run all rules against a message.
@@ -1041,6 +1140,15 @@ class RulesEngine:
         if jail_result:
             _log_latency(t_start, "Layer 1 SAFE-ZONE BLOCK")
             return jail_result
+
+        # Apply built-in protections for common credential stores even when
+        # the operator has not configured a Safe Zone for this tool.
+        builtin_path_result = self._check_builtin_sensitive_paths(message)
+        if builtin_path_result and builtin_path_result.action == "BLOCK":
+            _log_latency(t_start, "Layer 1 BUILT-IN PATH BLOCK")
+            return builtin_path_result
+        if builtin_path_result:
+            matches.extend(builtin_path_result.rule_matches)
 
         # 2. Legacy Regex Rules
         for rule in rules:
