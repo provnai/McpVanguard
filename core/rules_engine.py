@@ -5,8 +5,8 @@ Loads YAML rule files from rules/ and matches against every MCP tool call.
 """
 
 from __future__ import annotations
-import ipaddress
 import hashlib
+import ipaddress
 import posixpath
 import json
 import re as stdlib_re
@@ -117,7 +117,9 @@ def _safe_zone_prefixes_for_key(zone: SafeZone, key: str) -> list[str]:
     return zone.allowed_prefixes
 
 
-_BUILTIN_CREDENTIAL_PATH_SEGMENTS = frozenset({".ssh", ".aws", ".gnupg", ".kube", ".docker"})
+_BUILTIN_CREDENTIAL_PATH_SEGMENTS = frozenset(
+    {".ssh", ".aws", ".gnupg", ".kube", ".docker"}
+)
 _BUILTIN_CREDENTIAL_FILENAMES = frozenset({".netrc", ".npmrc"})
 
 
@@ -142,7 +144,7 @@ def _classify_builtin_sensitive_path(path: str) -> tuple[str, str] | None:
             "BLOCK",
             "Access to a recognized credential file is not permitted by the built-in path policy.",
         )
-    if segments[-3:] == [".config", "gcloud", "application_default_credentials.json"]:
+    if len(segments) >= 2 and segments[-2:] == ["gcloud", "application_default_credentials.json"]:
         return (
             "BLOCK",
             "Access to Google Cloud application credentials is not permitted by the built-in path policy.",
