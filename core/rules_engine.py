@@ -1078,12 +1078,8 @@ class RulesEngine:
         params = message.get("params")
         if not isinstance(params, dict):
             return None
-        arguments = params.get("arguments")
-        if not isinstance(arguments, dict):
-            return None
-
         warning_match: RuleMatch | None = None
-        for field_path, value in cls._iter_path_candidates(arguments):
+        for field_path, value in cls._iter_path_candidates(params):
             if not isinstance(value, str):
                 continue
             normalized_path = Rule._canonical_path_variant(value)
@@ -1103,7 +1099,7 @@ class RulesEngine:
                 rule_name="Built-in sensitive path policy",
                 severity=RuleSeverity.CRITICAL if action == "BLOCK" else RuleSeverity.MEDIUM,
                 action=RuleAction.BLOCK if action == "BLOCK" else RuleAction.WARN,
-                matched_field=f"params.arguments.{field_path}",
+                matched_field=f"params.{field_path}",
                 matched_value=value[:200],
                 message=reason,
             )
