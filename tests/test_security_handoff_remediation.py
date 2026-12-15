@@ -48,7 +48,7 @@ def test_path_argument_aliases_and_unicode_keys_hit_safe_zone_policy():
             assert result.rule_matches[0].rule_id == "VANGUARD-SAFEZONE-001"
 
 
-def test_sensitive_path_policy_normalizes_and_covers_credential_stores(monkeypatch):
+def test_sensitive_path_policy_normalizes_and_covers_credential_stores(monkeypatch, tmp_path):
     monkeypatch.setenv("VANGUARD_DEFAULT_POLICY", "ALLOW")
     engine = RulesEngine(rules_dir="rules")
     monkeypatch.setattr(engine, "safe_zones", [])
@@ -65,7 +65,7 @@ def test_sensitive_path_policy_normalizes_and_covers_credential_stores(monkeypat
         ("~/.netrc", "FS-BUILTIN-CREDENTIAL-PATH"),
         ("project/.npmrc", "FS-BUILTIN-CREDENTIAL-PATH"),
         ("~/.config/gcloud/application_default_credentials.json", "FS-BUILTIN-CREDENTIAL-PATH"),
-        ("file:///home/user/.ssh/id_rsa", "FS-BUILTIN-CREDENTIAL-PATH"),
+        ("file:///home/user/.ssh/id_rsa", "FS-002"),
     ]
     for path, expected_rule in blocked_paths:
         result = engine.check({
@@ -131,6 +131,22 @@ def test_sensitive_path_policy_normalizes_and_covers_credential_stores(monkeypat
         "params": {"name": "fetch_url", "arguments": {"url": "https://example.test/.ssh/id_ed25519"}},
     })
     assert remote_url.allowed
+
+    file_uri_root = str(tmp_path)
+    encoded_kube_uri = (tmp_path / ".kube" / "config").as_uri().replace(".kube", "%2Ekube")
+    monkeypatch.setattr(
+        engine,
+        "safe_zones",
+        [SafeZone(tool="read_resource", allowed_prefixes=[file_uri_root], recursive=True)],
+    )
+    encoded_file_resource = engine.check({
+        "jsonrpc": "2.0",
+        "id": 17,
+        "method": "resources/read",
+        "params": {"uri": encoded_kube_uri},
+    })
+    assert not encoded_file_resource.allowed
+    assert encoded_file_resource.rule_matches[0].rule_id == "FS-BUILTIN-CREDENTIAL-PATH"
 
     traversal = engine.check({
         "jsonrpc": "2.0",
