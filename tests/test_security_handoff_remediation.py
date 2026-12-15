@@ -1231,6 +1231,72 @@ async def test_outer_inspection_timeout_is_not_swallowed_by_semantic_task():
 
 
 @pytest.mark.asyncio
+async def test_outer_watchdog_cancellation_is_timing_stable_and_blocks_before_upstream(monkeypatch):
+    # This test targets timeout cancellation, not filesystem jail behavior.
+    monkeypatch.setenv("VANGUARD_DEFAULT_POLICY", "ALLOW")
+    config = ProxyConfig()
+    config.semantic_enabled = True
+    config.semantic_fail_closed = True
+    config.behavioral_enabled = False
+    proxy = VanguardProxy(server_command=["dummy"], config=config)
+    proxy._write_to_agent = AsyncMock()
+    proxy._write_to_server = AsyncMock()
+    proxy.agent_reader = MagicMock()
+    proxy.agent_reader.readline = AsyncMock(side_effect=[
+        b'{"jsonrpc":"2.0","id":"timing-stable-timeout","method":"tools/call","params":{"name":"timeout_test","arguments":{}}}\n',
+        b"",
+    ])
+
+    scorer_started = asyncio.Event()
+    scorer_cancelled = asyncio.Event()
+    scorer_never_completes = asyncio.Event()
+
+    async def pending_score(*args, **kwargs):
+        scorer_started.set()
+        try:
+            await scorer_never_completes.wait()
+        finally:
+            scorer_cancelled.set()
+
+    real_wait_for = asyncio.wait_for
+
+    async def expire_outer_inspection(awaitable, timeout=None):
+        inspection = asyncio.ensure_future(awaitable)
+        try:
+            await real_wait_for(scorer_started.wait(), timeout=1.0)
+        except asyncio.TimeoutError:
+            inspection.cancel()
+            try:
+                await real_wait_for(inspection, timeout=1.0)
+            except asyncio.CancelledError:
+                pass
+            pytest.fail("semantic scoring did not start before the outer watchdog")
+
+        inspection.cancel()
+        try:
+            await real_wait_for(inspection, timeout=1.0)
+        except asyncio.CancelledError:
+            pass
+        except asyncio.TimeoutError:
+            pytest.fail("inspection did not stop after the outer watchdog cancelled it")
+        else:
+            pytest.fail("inspection returned after the outer watchdog cancelled it")
+
+        assert scorer_cancelled.is_set()
+        raise asyncio.TimeoutError
+
+    with patch("core.semantic.score_intent", new=pending_score):
+        with patch("core.proxy.asyncio.wait_for", new=expire_outer_inspection):
+            await proxy._pump_agent_to_server()
+
+    proxy._write_to_server.assert_not_awaited()
+    blocked = json.loads(proxy._write_to_agent.await_args.args[0])
+    assert blocked["id"] == "timing-stable-timeout"
+    assert blocked["error"]["message"].startswith("McpVanguard Blocked:")
+    assert scorer_cancelled.is_set()
+
+
+@pytest.mark.asyncio
 async def test_inspection_timeout_blocks_call_and_does_not_poison_next_safe_call():
     config = ProxyConfig()
     config.semantic_enabled = False
