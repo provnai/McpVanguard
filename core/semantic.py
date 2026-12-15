@@ -398,7 +398,7 @@ def _score_sync(
                 fail_closed=settings.fail_closed,
             )
             if settings.fail_closed:
-                return 1.0, f"FAIL-CLOSED: {exc}", meta
+                return None, f"FAIL-CLOSED: {exc}", meta
             return 0.0, f"scorer error: {exc}", meta
 
     meta = SemanticProviderMetadata(
