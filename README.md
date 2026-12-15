@@ -89,10 +89,10 @@ McpVanguard is for developers and platform teams who want explicit policy enforc
 
 ## Quick Synthetic Verification (secondary)
 
-The credential-free synthetic check is included in the currently published McpVanguard 2.2.4. In a fresh virtual environment, outside the source checkout, run
+The credential-free synthetic check is included in the latest published McpVanguard release. In a fresh virtual environment, outside the source checkout, run
 
 ```bash
-python -m pip install mcp-vanguard==2.2.4
+python -m pip install mcp-vanguard
 python -m core.demo_verify
 ```
 
@@ -122,9 +122,10 @@ tests the wheel built from source against the server's own read-only controls.
 
 ## Quickstart
 
-This checkout contains the unpublished 2.2.5 release candidate. Until it is
-released, PyPI still serves 2.2.4. Use a separate fresh virtual environment
-and run from the repository root.
+Use this flow to try the source checkout in a fresh virtual environment. It
+installs the code from this checkout; to install the latest published package,
+use `python -m pip install mcp-vanguard` in a clean environment instead. Run
+the following from the repository root with the environment activated.
 
 ```bash
 python -m pip install .
