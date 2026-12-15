@@ -130,7 +130,13 @@ def _is_explicit_url(value: str) -> bool:
         parsed = urllib.parse.urlsplit(candidate)
     except ValueError:
         return False
-    return bool(parsed.scheme and "://" in candidate)
+    return bool(
+        parsed.scheme
+        and len(parsed.scheme) > 1
+        and parsed.scheme.casefold() != "file"
+        and parsed.netloc
+        and "://" in candidate
+    )
 
 
 def _classify_builtin_sensitive_path(path: str) -> tuple[str, str] | None:
