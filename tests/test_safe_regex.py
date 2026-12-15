@@ -29,8 +29,11 @@ def test_safe_regex_requires_re2_instead_of_falling_back(monkeypatch):
 
     with monkeypatch.context() as context:
         context.setattr(importlib, "import_module", fake_import_module)
-        with pytest.raises(RuntimeError, match="google-re2 is required"):
+        with pytest.raises(RuntimeError, match="google-re2 is required") as error:
             importlib.reload(safe_regex)
+        assert isinstance(error.value.__cause__, ImportError)
+        assert str(error.value.__cause__) == "forced missing re2"
+        assert "forced missing re2" in str(error.value)
     importlib.reload(safe_regex)
 
 
