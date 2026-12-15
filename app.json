@@ -9,6 +9,18 @@
       "required": true,
       "value": "sk-PLACEHOLDER-CHANGE-ME"
     },
+    "VANGUARD_API_KEY_SCOPES": {
+      "description": "Optional comma-separated scopes for the shared API key. For recognized filesystem tools, scope:io permits both reads and writes. Unset means no tool scopes are granted.",
+      "required": false
+    },
+    "VANGUARD_TOOL_SCOPE_MAP_JSON": {
+      "description": "Optional JSON object mapping custom MCP tool names to required scopes.",
+      "required": false
+    },
+    "VANGUARD_UNMAPPED_TOOL_SCOPE": {
+      "description": "Optional scope required for tool names that have no built-in or explicit mapping.",
+      "required": false
+    },
     "MCP_SERVER_COMMAND": {
       "description": "Shell command used to spawn the target MCP server (for example 'npx @modelcontextprotocol/server-filesystem /path/to/data').",
       "required": true

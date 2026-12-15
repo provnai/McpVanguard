@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Extend name-based scope gates to common filesystem, shell, HTTP, and namespaced MCP tool names; support exact operator mappings and an optional required scope for otherwise-unmapped names.
+- Allow operators to grant explicit scopes to the shared API-key principal without treating those scopes as verified bearer claims or administrator authority.
+
+### Documentation
+- Explain shared API-key scope semantics, the read/write breadth of `scope:io`, and the default treatment of unmapped tools.
+
 ## [2.2.4] - 2026-12-09 (Security and Protocol Hardening)
 
 ### Security

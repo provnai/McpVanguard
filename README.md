@@ -136,8 +136,11 @@ Run as a hosted gateway:
 
 ```bash
 export VANGUARD_API_KEY="replace-with-a-long-random-secret"
+export VANGUARD_API_KEY_SCOPES="scope:io"
 vanguard sse --profile balanced --server "npx -y @modelcontextprotocol/server-filesystem@2.4.3 fixture"
 ```
+
+With API-key authentication, `VANGUARD_API_KEY_SCOPES` grants the listed scopes to every caller holding the shared key. `scope:io` enables the recognized filesystem tools and covers both reads and writes. Leave it unset to deny calls that require a tool scope. OAuth/JWKS callers use scopes from their verified bearer token. For custom tools, configure `VANGUARD_TOOL_SCOPE_MAP_JSON`; unknown tool names remain unclassified unless `VANGUARD_UNMAPPED_TOOL_SCOPE` is set. API-key scopes cannot authorize the operator management plane.
 
 For public/non-loopback hosted deployments, `strict` profile refuses to start unless transport auth is configured with a long random `VANGUARD_API_KEY` or OAuth/JWKS settings. `balanced` remains suitable for demos and staged rollouts, but will warn loudly when exposed without auth.
 
@@ -240,7 +243,7 @@ For the public research note behind the layered design, see [Why MCP Security Ne
 McpVanguard is local-first and supports stronger hosted-gateway controls when needed.
 
 - **stdio mode**: no network auth required
-- **SSE / Streamable HTTP mode**: supports `VANGUARD_API_KEY`
+- **SSE / Streamable HTTP mode**: supports `VANGUARD_API_KEY` and optional shared-key tool scopes via `VANGUARD_API_KEY_SCOPES`
 - **Bearer / JWT mode**: supports verified JWT/JWKS validation, issuer/audience/claim/scope checks, and auth-aware policy on the hosted gateway path
 - **Strict hosted mode**: refuses public binds without transport auth, sets bearer-claim mismatch handling to `block`, and requires `Origin` when an allowlist is configured
 

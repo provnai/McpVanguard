@@ -14,6 +14,7 @@ from mcp.server.sse import SseServerTransport
 from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser, authorization_context
 from mcp.server.auth.provider import AccessToken
 from core.models import AuthPrincipal
+from core.management import _principal_has_admin
 
 from core import auth
 from core.proxy import ProxyConfig
@@ -370,6 +371,7 @@ async def test_legacy_sse_post_is_bound_to_session_principal(monkeypatch):
 @pytest.mark.asyncio
 async def test_check_auth_returns_structured_principal_for_api_key(monkeypatch):
     monkeypatch.setenv("VANGUARD_API_KEY", "top-secret")
+    monkeypatch.delenv("VANGUARD_API_KEY_SCOPES", raising=False)
 
     ok, message, principal = await _check_auth(
         {
@@ -383,6 +385,36 @@ async def test_check_auth_returns_structured_principal_for_api_key(monkeypatch):
     assert principal is not None
     assert principal.auth_type == "api_key"
     assert principal.principal_id.startswith("api_key:")
+    assert "token_scope" not in principal.attributes
+
+
+@pytest.mark.asyncio
+async def test_check_auth_applies_only_operator_configured_api_key_scopes(monkeypatch):
+    monkeypatch.setenv("VANGUARD_AUTH_MODE", "api_key")
+    monkeypatch.setenv("VANGUARD_API_KEY", "top-secret")
+    monkeypatch.setenv(
+        "VANGUARD_API_KEY_SCOPES",
+        "scope:io,scope:net,scope:admin,vanguard:admin,scope:io",
+    )
+
+    ok, message, principal = await _check_auth(
+        {
+            "client": ["127.0.0.1", 1234],
+            "headers": [(b"x-api-key", b"top-secret")],
+        }
+    )
+
+    assert ok is True
+    assert message == ""
+    assert principal is not None
+    assert principal.attributes["claims_verified"] is False
+    assert principal.attributes["token_scope"] == [
+        "scope:io",
+        "scope:net",
+        "scope:admin",
+        "vanguard:admin",
+    ]
+    assert _principal_has_admin(principal) is False
 
 
 def _jwt_like_token(claims: dict) -> str:

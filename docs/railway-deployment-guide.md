@@ -11,24 +11,27 @@ Deploy the full McpVanguard stack in one click:
 ## Prerequisites
 
 - A [Railway Account](https://railway.app/)
-- The MCP server command you want to protect (e.g., `npx @modelcontextprotocol/server-filesystem /app/data`)
+- The MCP server command you want to protect (e.g., `npx -y @modelcontextprotocol/server-filesystem@2.4.3 /app/data`)
 - *(Optional)* `receipt_v1` JSONL emission for offline-verifiable runtime evidence with `mcp-receipt`
 
 ---
 
 ## Step-by-Step Configuration
 
-### 1. Required Variables
+### 1. Deployment Variables
 
-You **must** set the following variables for McpVanguard to start successfully:
+Set the required variables, then add optional policy settings for the workflow you intend to expose:
 
-| Variable | Description |
-|----------|-------------|
-| `MCP_SERVER_COMMAND` | The MCP server command Vanguard will wrap and protect. e.g. `npx @modelcontextprotocol/server-filesystem /app/data` |
-| `VANGUARD_API_KEY` | A long random secret key to protect your SSE endpoint. Clients must send this in the `X-Api-Key` header. Required for public `strict` deployments; placeholder or very short values are refused. |
-| `VANGUARD_PROFILE` | `balanced` | Set to `monitor` for audit-oriented observation or `strict` for higher enforcement after workflow-specific validation. |
+| Variable | Required/default | Description |
+|----------|------------------|-------------|
+| `MCP_SERVER_COMMAND` | Required | The MCP server command Vanguard will wrap and protect, for example `npx -y @modelcontextprotocol/server-filesystem@2.4.3 /app/data`. |
+| `VANGUARD_API_KEY` | Required for public `strict` deployments | A long random secret key to protect the SSE endpoint. Clients send it in the `X-Api-Key` header. Placeholder or very short values are refused on public strict binds. |
+| `VANGUARD_API_KEY_SCOPES` | Optional | Comma-separated scopes granted to every caller holding the shared key. For recognized filesystem tools, `scope:io` permits both reads and writes. Unset means no scopes are granted. |
+| `VANGUARD_PROFILE` | `balanced` | Use `monitor` for audit-oriented observation or `strict` for higher enforcement after workflow-specific validation. |
 | `VANGUARD_MODE` | `enforce` | Optional lower-level mode. Set to `audit` for shadow-mode evaluation if you are not using the `monitor` profile. |
-| `VANGUARD_ALLOWED_SERVER_COMMANDS` | Optional comma-separated executable allowlist such as `npx,node,python`. When set, McpVanguard refuses to spawn any upstream command outside the allowlist. |
+| `VANGUARD_ALLOWED_SERVER_COMMANDS` | Optional | Comma-separated executable allowlist such as `npx,node,python`. When set, McpVanguard refuses to spawn upstream commands outside the allowlist. |
+
+For OAuth/JWKS authentication, tool scopes come from the verified bearer token. For custom tools, use `VANGUARD_TOOL_SCOPE_MAP_JSON` to map names to required scopes or set `VANGUARD_UNMAPPED_TOOL_SCOPE` to require one scope for otherwise-unmapped names. Tool names are only a classification hint; they do not prove tool behavior. A shared API key gives all key holders the same configured scopes and does not provide per-user permissions.
 
 ### Safe Railway Baseline
 
@@ -116,7 +119,7 @@ Verify the service is running:
 curl https://your-project.up.railway.app/health
 # Expected: {
 #   "status": "ok",
-#   "version": "2.1.x",
+#   "version": "<installed package version>",
 #   "layers": {"l1_rules": "ok", "l2_semantic": "ok", "l3_behavioral": "ok"},
 #   "timestamp": 1711022400.0
 # }
@@ -175,7 +178,7 @@ The instance is pre-configured with a `/health` endpoint:
 GET /health
 -> {
   "status": "ok",
-  "version": "2.1.3",
+  "version": "<installed package version>",
   "layers": {"l1_rules": "ok", "l2_semantic": "ok", "l3_behavioral": "ok"},
   "timestamp": 1711022400.0
 }

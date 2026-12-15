@@ -27,18 +27,47 @@ class AuthValidationError(Exception):
     """Raised when a bearer token fails validation."""
 
 
-# Deterministic mapping from tool prefixes to required OAuth scopes
+# These are conservative classifications for common MCP tool names. They are
+# defaults, not a claim that a tool name proves what its implementation does.
 TOOL_SCOPE_MAPPING = {
+    # Filesystem server tools and common filesystem operation names.
     "read_file": "scope:io",
+    "read_text_file": "scope:io",
+    "read_media_file": "scope:io",
+    "read_multiple_files": "scope:io",
     "write_file": "scope:io",
+    "edit_file": "scope:io",
+    "append_file": "scope:io",
+    "create_directory": "scope:io",
     "list_directory": "scope:io",
+    "list_directory_with_sizes": "scope:io",
+    "list_allowed_directories": "scope:io",
+    "directory_tree": "scope:io",
+    "search_files": "scope:io",
     "get_file_info": "scope:io",
+    "copy_file": "scope:io",
+    "move_file": "scope:io",
     "read_resource": "scope:io",
     "write_resource": "scope:io",
+    # Common command execution names.
     "shell": "scope:exec",
     "exec": "scope:exec",
+    "bash": "scope:exec",
+    "sh": "scope:exec",
+    "powershell": "scope:exec",
+    "run_command": "scope:exec",
+    "execute_command": "scope:exec",
+    "run_shell": "scope:exec",
+    "execute_shell": "scope:exec",
+    # Common outbound request names.
     "fetch": "scope:net",
+    "fetch_url": "scope:net",
     "http_request": "scope:net",
+    "http_get": "scope:net",
+    "http_post": "scope:net",
+    "http_put": "scope:net",
+    "http_delete": "scope:net",
+    "browse_url": "scope:net",
     "vanguard_": "scope:admin",
 }
 
@@ -51,22 +80,124 @@ _TOOL_SCOPE_PREFIXES = (
     ("write_resource_", "scope:io"),
     ("shell_", "scope:exec"),
     ("exec_", "scope:exec"),
+    ("bash_", "scope:exec"),
+    ("powershell_", "scope:exec"),
+    ("run_command_", "scope:exec"),
+    ("execute_command_", "scope:exec"),
+    ("run_shell_", "scope:exec"),
+    ("execute_shell_", "scope:exec"),
     ("fetch_", "scope:net"),
     ("http_request_", "scope:net"),
+    ("http_get_", "scope:net"),
+    ("http_post_", "scope:net"),
+    ("http_put_", "scope:net"),
+    ("http_delete_", "scope:net"),
+    ("fetch_url_", "scope:net"),
+    ("browse_url_", "scope:net"),
 )
 
 
-def required_scope_for_tool(tool_name: Any) -> str | None:
-    """Resolve required scopes using the same canonical tool identifier everywhere."""
+def validate_scope_identifier(value: str | None, *, setting: str) -> str | None:
+    """Validate one configured scope token without including its value in errors."""
+    if value is None:
+        return None
+    scope = value.strip()
+    if not scope:
+        return None
+    if any(character.isspace() for character in scope) or "," in scope:
+        raise ValueError(f"{setting} must contain one scope identifier without spaces or commas.")
+    return scope
+
+
+def parse_scope_list(value: str | None, *, setting: str) -> list[str]:
+    """Parse a comma-separated scope list and preserve first-seen ordering."""
+    scopes: list[str] = []
+    for raw_scope in (value or "").split(","):
+        scope = validate_scope_identifier(raw_scope, setting=setting)
+        if scope and scope not in scopes:
+            scopes.append(scope)
+    return scopes
+
+
+def parse_tool_scope_map(value: str | None = None) -> dict[str, str]:
+    """Parse operator-owned exact tool-to-scope mappings from a JSON object."""
+    raw_value = os.getenv("VANGUARD_TOOL_SCOPE_MAP_JSON", "") if value is None else value
+    if not raw_value.strip():
+        return {}
+    def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, item in pairs:
+            if key in result:
+                raise ValueError("VANGUARD_TOOL_SCOPE_MAP_JSON contains duplicate JSON object keys.")
+            result[key] = item
+        return result
+
+    try:
+        payload = json.loads(raw_value, object_pairs_hook=reject_duplicate_keys)
+    except json.JSONDecodeError as exc:
+        raise ValueError("VANGUARD_TOOL_SCOPE_MAP_JSON must be a JSON object.") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("VANGUARD_TOOL_SCOPE_MAP_JSON must be a JSON object.")
+
+    mapping: dict[str, str] = {}
+    for tool_name, raw_scope in payload.items():
+        normalized_name = normalize_tool_name(tool_name)
+        if not normalized_name:
+            raise ValueError("VANGUARD_TOOL_SCOPE_MAP_JSON contains an empty tool name.")
+        if normalized_name in mapping:
+            raise ValueError("VANGUARD_TOOL_SCOPE_MAP_JSON contains duplicate normalized tool names.")
+        if not isinstance(raw_scope, str):
+            raise ValueError("VANGUARD_TOOL_SCOPE_MAP_JSON values must be scope strings.")
+        scope = validate_scope_identifier(raw_scope, setting="VANGUARD_TOOL_SCOPE_MAP_JSON")
+        if not scope:
+            raise ValueError("VANGUARD_TOOL_SCOPE_MAP_JSON values must not be empty.")
+        mapping[normalized_name] = scope
+    return mapping
+
+
+def _tool_name_candidates(normalized: str) -> tuple[str, ...]:
+    """Return exact and common namespaced components, without fuzzy matching."""
+    candidates = [normalized]
+    for separator in ("__", "."):
+        if separator in normalized:
+            component = normalized.rsplit(separator, 1)[-1]
+            if component and component not in candidates:
+                candidates.append(component)
+    return tuple(candidates)
+
+
+def required_scope_for_tool(
+    tool_name: Any,
+    configured_scopes: dict[str, str] | None = None,
+    unmapped_scope: str | None = None,
+) -> str | None:
+    """Resolve a configured or built-in scope for an MCP tool name.
+
+    MCP tool names are not trustworthy descriptions of their behavior. Known
+    names receive conservative defaults; operators can explicitly map custom
+    names or require a shared scope for every otherwise-unmapped tool.
+    """
     normalized = normalize_tool_name(tool_name)
     if not normalized:
         return None
-    if normalized in TOOL_SCOPE_MAPPING:
-        return TOOL_SCOPE_MAPPING[normalized]
-    for prefix, scope in _TOOL_SCOPE_PREFIXES:
-        if normalized.startswith(prefix):
-            return scope
-    return None
+
+    if configured_scopes is None:
+        configured_scopes = parse_tool_scope_map()
+    if unmapped_scope is None:
+        unmapped_scope = validate_scope_identifier(
+            os.getenv("VANGUARD_UNMAPPED_TOOL_SCOPE"),
+            setting="VANGUARD_UNMAPPED_TOOL_SCOPE",
+        )
+
+    for candidate in _tool_name_candidates(normalized):
+        if candidate in configured_scopes:
+            return configured_scopes[candidate]
+        if candidate in TOOL_SCOPE_MAPPING:
+            return TOOL_SCOPE_MAPPING[candidate]
+        for prefix, scope in _TOOL_SCOPE_PREFIXES:
+            if candidate.startswith(prefix):
+                return scope
+    return unmapped_scope
 
 
 @dataclass(frozen=True)
@@ -109,6 +240,10 @@ def load_auth_config() -> dict[str, Any]:
         "DISCOVERY_CACHE_TTL_SECS": int(os.getenv("VANGUARD_DISCOVERY_CACHE_TTL_SECS", str(jwks_cache_ttl))),
         "JWKS_REFRESH_ON_KID_MISS": os.getenv("VANGUARD_JWKS_REFRESH_ON_KID_MISS", "true").lower() == "true",
         "OAUTH_HTTP_TIMEOUT_SECS": float(os.getenv("VANGUARD_OAUTH_HTTP_TIMEOUT_SECS", "5.0")),
+        "API_KEY_SCOPES": parse_scope_list(
+            os.getenv("VANGUARD_API_KEY_SCOPES"),
+            setting="VANGUARD_API_KEY_SCOPES",
+        ),
     }
 
 
