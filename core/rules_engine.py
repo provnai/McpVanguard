@@ -1084,6 +1084,8 @@ class RulesEngine:
         for field_path, value in cls._iter_path_candidates(params):
             if not isinstance(value, str):
                 continue
+            if Rule._last_field_key(field_path) in _URL_LIKE_KEYS:
+                continue
             normalized_path = Rule._canonical_path_variant(value)
             if normalized_path is None:
                 continue
