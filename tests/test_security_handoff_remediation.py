@@ -1241,7 +1241,7 @@ async def test_outer_watchdog_cancellation_is_timing_stable_and_blocks_before_up
     proxy._write_to_server = AsyncMock()
     proxy.agent_reader = MagicMock()
     proxy.agent_reader.readline = AsyncMock(side_effect=[
-        b'{"jsonrpc":"2.0","id":"timing-stable-timeout","method":"tools/call","params":{"name":"read_file","arguments":{"path":"/workspace/example.txt"}}}\\n',
+        b'{"jsonrpc":"2.0","id":"timing-stable-timeout","method":"tools/call","params":{"name":"read_file","arguments":{"path":"/workspace/example.txt"}}}\n',
         b"",
     ])
 
@@ -1283,9 +1283,9 @@ async def test_outer_watchdog_cancellation_is_timing_stable_and_blocks_before_up
         assert scorer_cancelled.is_set()
         raise asyncio.TimeoutError
 
-    with patch("core.semantic.score_intent", new=pending_score), \\
-         patch("core.proxy.asyncio.wait_for", new=expire_outer_inspection):
-        await proxy._pump_agent_to_server()
+    with patch("core.semantic.score_intent", new=pending_score):
+        with patch("core.proxy.asyncio.wait_for", new=expire_outer_inspection):
+            await proxy._pump_agent_to_server()
 
     proxy._write_to_server.assert_not_awaited()
     blocked = json.loads(proxy._write_to_agent.await_args.args[0])
