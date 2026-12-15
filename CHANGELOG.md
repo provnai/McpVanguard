@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security
+- Canonicalize missing Windows Safe Zone targets through the nearest existing handle so short-name roots do not cause false denials; fail closed when an existing path cannot be canonicalized.
 - Extend name-based scope gates to common filesystem, shell, HTTP, and namespaced MCP tool names; support exact operator mappings and an optional required scope for otherwise-unmapped names.
 - Allow operators to grant explicit scopes to the shared API-key principal without treating those scopes as verified bearer claims or administrator authority.
 
