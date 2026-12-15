@@ -129,6 +129,14 @@ The current supported variables are:
 - `VANGUARD_OLLAMA_URL`
 - `VANGUARD_OLLAMA_MODEL`
 
+## Timeout and failure behavior
+
+`VANGUARD_SEMANTIC_TIMEOUT_SECS` sets the scorer's retry and backoff budget. The proxy's outer inspection deadline is at least five seconds and, when semantic scoring is enabled, extends to two seconds beyond the configured scorer timeout. This lets a configured local or remote model take longer than the old fixed five-second proxy watchdog.
+
+A timeout or unavailable backend in fail-closed mode blocks the call with `SEM-FAIL-CLOSED` and no semantic risk score. A successfully returned score above the configured threshold is reported separately as `SEM-BLOCK`.
+
+The scorer currently runs synchronous HTTPX calls in a worker thread. Retries and backoff share the configured budget, but HTTPX timeouts are phase-based and cancelling the async wait cannot stop a request already running in that thread. An in-flight call can therefore outlive the caller's fail-closed response until its HTTP operation returns. Invalid, non-finite, or non-positive timeout values fall back to the built-in default.
+
 ## Notes
 
 - The first configured backend wins.
