@@ -26,6 +26,11 @@ wheel archive hash. The scenario needs no LLM, account, API key, customer data o
 service. Fixture processes receive a minimal environment rather than the caller's
 credential-bearing environment.
 
+**Known 2.2.4 Windows limitation:** During candidate validation, the published 2.2.4 package
+reproduced a Safe Zone false denial for a new file beneath an allowed root when the Windows
+temporary path used an 8.3 short-name alias. This is a denial in the synthetic scenario; it did
+not demonstrate a write escaping the configured root. The source correction is in [PR #66](https://github.com/provnai/McpVanguard/pull/66), and the unpublished 2.2.5 candidate passed the same Windows kit path in CI. The kit's default lock remains 2.2.4, so a default run may reproduce this issue on Windows when the relevant short-name path condition occurs. Use the explicit 2.2.5 candidate-wheel override below to validate the candidate behavior; 2.2.5 is not yet a PyPI release.
+
 For the guarded run, the runner copies the vendor rule files, manifest and detached signature
 verbatim from the installed McpVanguard package, then adds a synthetic operator-owned
 `safe_zones.yaml`. It does not set `VANGUARD_ALLOW_UNSIGNED_RULE_FILES`; startup therefore
