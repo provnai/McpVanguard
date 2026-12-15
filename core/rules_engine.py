@@ -139,8 +139,8 @@ def _is_explicit_url(value: str) -> bool:
     )
 
 
-def _classify_builtin_sensitive_path(path: str) -> tuple[str, str] | None:
-    """Apply a small built-in floor for common credential-store paths."""
+def _classify_builtin_sensitive_path(path: str) -> str | None:
+    """Return a block reason for a recognized credential-store path."""
     normalized = path.replace("\\", "/")
     while "//" in normalized:
         normalized = normalized.replace("//", "/")
@@ -151,32 +151,19 @@ def _classify_builtin_sensitive_path(path: str) -> tuple[str, str] | None:
 
     basename = segments[-1]
     if any(segment in _BUILTIN_CREDENTIAL_PATH_SEGMENTS for segment in segments):
-        return (
-            "BLOCK",
-            "Access to a recognized credential store is not permitted by the built-in path policy.",
-        )
+        return "Access to a recognized credential store is not permitted by the built-in path policy."
     if basename in _BUILTIN_CREDENTIAL_FILENAMES:
-        return (
-            "BLOCK",
-            "Access to a recognized credential file is not permitted by the built-in path policy.",
-        )
+        return "Access to a recognized credential file is not permitted by the built-in path policy."
     if len(segments) >= 2 and segments[-2:] == ["gcloud", "application_default_credentials.json"]:
-        return (
-            "BLOCK",
-            "Access to Google Cloud application credentials is not permitted by the built-in path policy.",
-        )
+        return "Access to Google Cloud application credentials is not permitted by the built-in path policy."
     if (
         len(segments) >= 3
         and segments[-3:-1] == ["etc", "ssh"]
         and basename.startswith("ssh_host_")
         and basename.endswith("_key")
     ):
-        return (
-            "BLOCK",
-            "Access to an SSH host private key is not permitted by the built-in path policy.",
-        )
+        return "Access to an SSH host private key is not permitted by the built-in path policy."
     return None
-
 
 # ---------------------------------------------------------------------------
 # Rule data class
@@ -1100,7 +1087,6 @@ class RulesEngine:
         params = message.get("params")
         if not isinstance(params, dict):
             return None
-        warning_match: RuleMatch | None = None
         for field_path, value in cls._iter_path_candidates(params):
             if not isinstance(value, str):
                 continue
@@ -1110,37 +1096,23 @@ class RulesEngine:
             normalized_path = Rule._canonical_path_variant(value)
             if normalized_path is None:
                 continue
-            classified = _classify_builtin_sensitive_path(normalized_path)
-            if classified is None:
+            reason = _classify_builtin_sensitive_path(normalized_path)
+            if reason is None:
                 continue
 
-            action, reason = classified
             rule_match = RuleMatch(
-                rule_id=(
-                    "FS-BUILTIN-CREDENTIAL-PATH"
-                    if action == "BLOCK"
-                    else "FS-BUILTIN-HOSTS-PATH"
-                ),
+                rule_id="FS-BUILTIN-CREDENTIAL-PATH",
                 rule_name="Built-in sensitive path policy",
-                severity=RuleSeverity.CRITICAL if action == "BLOCK" else RuleSeverity.MEDIUM,
-                action=RuleAction.BLOCK if action == "BLOCK" else RuleAction.WARN,
+                severity=RuleSeverity.CRITICAL,
+                action=RuleAction.BLOCK,
                 matched_field=f"params.{field_path}",
                 matched_value=value[:200],
                 message=reason,
             )
-            if action == "BLOCK":
-                return InspectionResult.block(
-                    reason=reason,
-                    layer=1,
-                    rule_matches=[rule_match],
-                )
-            warning_match = rule_match
-
-        if warning_match is not None:
-            return InspectionResult.warn(
-                reason=warning_match.message,
+            return InspectionResult.block(
+                reason=reason,
                 layer=1,
-                rule_matches=[warning_match],
+                rule_matches=[rule_match],
             )
         return None
 
@@ -1162,12 +1134,9 @@ class RulesEngine:
             _log_latency(t_start, "Layer 1 SAFE-ZONE BLOCK")
             return jail_result
 
-        # Apply built-in protections for common credential stores even when
-        # the operator has not configured a Safe Zone for this tool.
+        # Apply the built-in credential floor even when no Safe Zone is
+        # configured, but let explicit rules retain their audit identity.
         builtin_path_result = self._check_builtin_sensitive_paths(message)
-        # Keep the built-in result pending while explicit rules run so their
-        # more specific rule IDs and messages remain authoritative.
-
 
         # 2. Legacy Regex Rules
         for rule in rules:
@@ -1197,14 +1166,11 @@ class RulesEngine:
                     rule_matches=matches,
                 )
 
-        # Let explicit signed rules retain precedence and audit identity.
-        if builtin_path_result and builtin_path_result.action == "BLOCK":
+        # Explicit rule blocks keep their established rule IDs. Apply the
+        # built-in floor after them for credential paths those rules miss.
+        if builtin_path_result:
             _log_latency(t_start, "Layer 1 BUILT-IN PATH BLOCK")
             return builtin_path_result
-        if builtin_path_result:
-            matches.extend(builtin_path_result.rule_matches)
-
-        # Advisory warnings do not authorize a call under default-deny.
 
         # 3. Default Policy Check
         default_policy = os.getenv("VANGUARD_DEFAULT_POLICY", "ALLOW").upper()
