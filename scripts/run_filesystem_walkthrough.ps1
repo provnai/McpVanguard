@@ -3,7 +3,9 @@
 param(
     [string]$PythonExe,
     [string]$NodeExe,
-    [string]$NpmCli
+    [string]$NpmCli,
+    [string]$McpVanguardWheel,
+    [string]$McpVanguardWheelVersion
 )
 
 Set-StrictMode -Version Latest
@@ -58,6 +60,19 @@ function Invoke-IsolatedCommand {
                 Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
             }
         }
+    }
+}
+
+if ([bool]$McpVanguardWheel -ne [bool]$McpVanguardWheelVersion) {
+    throw 'Pass both -McpVanguardWheel and -McpVanguardWheelVersion, or neither'
+}
+if ($McpVanguardWheel) {
+    if (-not (Test-Path -LiteralPath $McpVanguardWheel -PathType Leaf) -or
+        [IO.Path]::GetExtension($McpVanguardWheel) -ine '.whl') {
+        throw 'McpVanguardWheel must be an existing .whl file'
+    }
+    if ($McpVanguardWheelVersion -ne '2.2.5') {
+        throw 'This candidate kit accepts the unpublished McpVanguard 2.2.5 wheel only'
     }
 }
 
@@ -200,6 +215,24 @@ try {
         throw 'Hash-locked Python dependency installation failed'
     }
 
+    $expectedMcpVanguardVersion = '2.2.4'
+    if ($McpVanguardWheel) {
+        $wheelPath = (Resolve-Path -LiteralPath $McpVanguardWheel).Path
+        $candidateInstall = Invoke-IsolatedCommand -FilePath $venvPython -ArgumentList @(
+            '-m', 'pip', 'install', '--disable-pip-version-check', '--no-cache-dir',
+            '--no-index', '--no-deps', '--force-reinstall', $wheelPath)
+        if ($candidateInstall.ExitCode -ne 0) {
+            $candidateInstall.Output | ForEach-Object { Write-Host $_ }
+            throw 'Local McpVanguard candidate wheel installation failed'
+        }
+        $pipCheck = Invoke-IsolatedCommand -FilePath $venvPython -ArgumentList @('-m', 'pip', 'check')
+        if ($pipCheck.ExitCode -ne 0) {
+            $pipCheck.Output | ForEach-Object { Write-Host $_ }
+            throw 'Candidate wheel dependency compatibility check failed'
+        }
+        $expectedMcpVanguardVersion = $McpVanguardWheelVersion
+    }
+
     Copy-Item -LiteralPath $npmManifest -Destination (Join-Path $evaluationRoot 'package.json')
     Copy-Item -LiteralPath $npmLock -Destination (Join-Path $evaluationRoot 'package-lock.json')
     $npmCache = Join-Path $evaluationRoot 'npm-cache'
@@ -228,8 +261,11 @@ try {
     }
 
     $entry = Join-Path $evaluationRoot 'node_modules\@modelcontextprotocol\server-filesystem\dist\index.js'
-    $evaluationResult = Invoke-IsolatedCommand -FilePath $venvPython -ArgumentList @(
-        $runner, '--server-entry', $entry, '--python-lock', $pythonLock, '--npm-lock', $npmLock)
+    $runnerArguments = @($runner, '--server-entry', $entry, '--python-lock', $pythonLock, '--npm-lock', $npmLock)
+    if ($McpVanguardWheel) {
+        $runnerArguments += @('--mcpvanguard-wheel', $wheelPath, '--mcpvanguard-version', $McpVanguardWheelVersion)
+    }
+    $evaluationResult = Invoke-IsolatedCommand -FilePath $venvPython -ArgumentList $runnerArguments
     if ($evaluationResult.ExitCode -ne 0) {
         $evaluationResult.Output | ForEach-Object { Write-Host $_ }
         throw 'The filesystem walkthrough failed'
@@ -240,7 +276,10 @@ try {
         $report.environment.python_implementation -ne 'CPython' -or
         [string]::IsNullOrWhiteSpace([string]$report.environment.pip) -or
         $report.environment.node -ne 'v24.22.1' -or $report.upstream.version -ne '2.4.3' -or
-        $report.mcpvanguard.version -ne '2.2.4' -or
+        $report.mcpvanguard.version -ne $expectedMcpVanguardVersion -or
+        $report.dependency_locks.python.locked_mcpvanguard_version -ne '2.2.4' -or
+        $report.dependency_locks.python.installed_mcpvanguard_version -ne $expectedMcpVanguardVersion -or
+        [bool]$report.dependency_locks.python.candidate_override -ne [bool]$McpVanguardWheel -or
         $report.policy_fixture.vendor_bundle -ne 'signed manifest and signature copied verbatim from the installed package' -or
         $report.policy_fixture.unsigned_rule_override -ne $false -or
         $report.dependency_locks.python.package_count -lt 1 -or
@@ -248,6 +287,16 @@ try {
         @($report.runner.kit_file_sha256.PSObject.Properties).Count -ne 10 -or
         $report.runner.kit_file_sha256.'scripts/filesystem_probe.py' -notmatch '^[0-9a-f]{64}$') {
         throw 'The walkthrough returned an incomplete or mismatched report'
+    }
+    if ($McpVanguardWheel) {
+        $candidateHash = (Get-FileHash -LiteralPath $wheelPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($report.candidate_wheel.version -ne $expectedMcpVanguardVersion -or
+            $report.candidate_wheel.sha256 -ne $candidateHash) {
+            throw 'Candidate wheel metadata or SHA-256 did not match the installed report'
+        }
+    }
+    elseif ($null -ne $report.candidate_wheel) {
+        throw 'A candidate wheel was reported without candidate mode being requested'
     }
     foreach ($property in $report.runner.kit_file_sha256.PSObject.Properties) {
         if ($property.Value -notmatch '^[0-9a-f]{64}$') {

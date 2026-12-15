@@ -113,9 +113,11 @@ root.
 
 In a fresh Python 3.12 virtual environment with Node 24, from this checkout,
 run `python -m pip install .`, then `npm ci --prefix scripts/filesystem-evaluation --ignore-scripts --no-audit --no-fund`
-and `python scripts/check_filesystem_wheel.py`. Use an ordinary path without
+and `python scripts/check_filesystem_wheel.py --report comparison.json`. Use an ordinary path without
 literal braces, which can trigger CMD-010. The check uses synthetic files,
-enforce mode, balanced profile and a cumulative 64 KiB budget.
+enforce mode, balanced profile and a cumulative 64 KiB budget. The JSON report
+records the installed package and upstream versions, observed call IDs, gateway
+audit decisions and fixture outcomes without including temporary paths.
 
 Both runs configure an upstream read-only input directory and writable output.
 The gateway trial customizes the example to permit append in output but

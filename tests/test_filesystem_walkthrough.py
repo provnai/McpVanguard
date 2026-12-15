@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import queue
 import threading
 import time
+import zipfile
 
 
 VALID_INITIALIZE = {"protocolVersion": "2025-11-25", "capabilities": {},
@@ -642,6 +643,54 @@ def test_python_lock_checks_every_locked_distribution(monkeypatch, tmp_path):
     installed["anyio"] = "4.15.2"
     with pytest.raises(RuntimeError, match="Python lock mismatch for anyio"):
         module.python_lock_identity(lock)
+
+
+
+def test_candidate_wheel_identity_reads_metadata_and_hashes_file(tmp_path):
+    module = load_example()
+    wheel = tmp_path / "mcp_vanguard-2.2.5-py3-none-any.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr(
+            "mcp_vanguard-2.2.5.dist-info/METADATA",
+            "Metadata-Version: 2.1\nName: mcp-vanguard\nVersion: 2.2.5\n\n",
+        )
+
+    identity = module.candidate_wheel_identity(wheel, "2.2.5")
+
+    assert identity["version"] == "2.2.5"
+    assert identity["filename"] == wheel.name
+    assert identity["sha256"] == module.sha256_file(wheel)
+    with pytest.raises(RuntimeError, match="metadata"):
+        module.candidate_wheel_identity(wheel, "2.2.4")
+
+
+def test_candidate_wheel_identity_rejects_non_wheel_and_duplicate_metadata(tmp_path):
+    module = load_example()
+    with pytest.raises(RuntimeError, match="existing .whl"):
+        module.candidate_wheel_identity(tmp_path / "missing.zip", "2.2.5")
+    wheel = tmp_path / "duplicate.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        for name in ("one.dist-info/METADATA", "two.dist-info/METADATA"):
+            archive.writestr(name, "Name: mcp-vanguard\nVersion: 2.2.5\n\n")
+    with pytest.raises(RuntimeError, match="one bounded METADATA"):
+        module.candidate_wheel_identity(wheel, "2.2.5")
+
+
+def test_python_lock_allows_only_declared_candidate_override(monkeypatch, tmp_path):
+    module = load_example()
+    lock = tmp_path / "requirements.lock"
+    lock.write_text("mcp-vanguard==2.2.4\nanyio==4.15.1\n", encoding="utf-8")
+    installed = {"mcp-vanguard": "2.2.5", "anyio": "4.15.1"}
+    monkeypatch.setattr(module.importlib.metadata, "version", lambda name: installed[name])
+
+    identity = module.python_lock_identity(lock, candidate_version="2.2.5")
+
+    assert identity["locked_mcpvanguard_version"] == "2.2.4"
+    assert identity["installed_mcpvanguard_version"] == "2.2.5"
+    assert identity["candidate_override"] is True
+    installed["anyio"] = "4.15.2"
+    with pytest.raises(RuntimeError, match="Python lock mismatch for anyio"):
+        module.python_lock_identity(lock, candidate_version="2.2.5")
 
 
 def test_npm_lock_requires_exact_upstream_dependency(tmp_path):
