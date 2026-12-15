@@ -102,6 +102,14 @@ def test_sensitive_path_policy_normalizes_and_covers_credential_stores(monkeypat
     })
     assert benign_git_config.allowed
 
+    remote_url = engine.check({
+        "jsonrpc": "2.0",
+        "id": 13,
+        "method": "tools/call",
+        "params": {"name": "fetch_url", "arguments": {"url": "https://example.test/.ssh/id_ed25519"}},
+    })
+    assert remote_url.allowed
+
     traversal = engine.check({
         "jsonrpc": "2.0",
         "id": 11,
