@@ -15,4 +15,5 @@ cmds = [
 ]
 
 [start]
-cmd = "/opt/venv/bin/python3 -m core.cli sse --host 0.0.0.0 --server \"$MCP_SERVER_COMMAND\" --semantic --behavioral"
+# Keep model scoring opt-in until an operator configures a reachable backend.
+cmd = "/opt/venv/bin/python3 -m core.cli sse --host 0.0.0.0 --server \"$MCP_SERVER_COMMAND\" --behavioral"
