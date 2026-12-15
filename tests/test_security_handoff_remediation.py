@@ -65,6 +65,7 @@ def test_sensitive_path_policy_normalizes_and_covers_credential_stores(monkeypat
         ("~/.netrc", "FS-BUILTIN-CREDENTIAL-PATH"),
         ("project/.npmrc", "FS-BUILTIN-CREDENTIAL-PATH"),
         ("~/.config/gcloud/application_default_credentials.json", "FS-BUILTIN-CREDENTIAL-PATH"),
+        ("file:///home/user/.ssh/id_rsa", "FS-BUILTIN-CREDENTIAL-PATH"),
     ]
     for path, expected_rule in blocked_paths:
         result = engine.check({
@@ -85,14 +86,18 @@ def test_sensitive_path_policy_normalizes_and_covers_credential_stores(monkeypat
     assert not top_level_path.allowed
     assert top_level_path.rule_matches[0].rule_id == "FS-001"
 
-    target_alias = engine.check({
-        "jsonrpc": "2.0",
-        "id": 14,
-        "method": "tools/call",
-        "params": {"name": "read_file", "arguments": {"target": "/home/user/.kube/config"}},
-    })
-    assert not target_alias.allowed
-    assert target_alias.rule_matches[0].rule_id == "FS-BUILTIN-CREDENTIAL-PATH"
+    for request_id, target in enumerate(
+        ("/home/user/.kube/config", "C://Users/alice/.kube/config"),
+        start=14,
+    ):
+        target_alias = engine.check({
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "method": "tools/call",
+            "params": {"name": "read_file", "arguments": {"target": target}},
+        })
+        assert not target_alias.allowed, target
+        assert target_alias.rule_matches[0].rule_id == "FS-BUILTIN-CREDENTIAL-PATH", target
 
     benign_git_config = engine.check({
         "jsonrpc": "2.0",
