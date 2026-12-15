@@ -108,4 +108,4 @@ def compile(pattern: str, flags: int = 0) -> CompiledPattern:
 def never_match_pattern() -> CompiledPattern:
     # RE2 does not support (?!) negative lookahead, so use a contradiction both
     # engines accept.
-    return compile(r"\\b\\B")
+    return compile(r"\b\B")
