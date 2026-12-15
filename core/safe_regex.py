@@ -54,19 +54,17 @@ def _normalize_backend_mode(value: str | None) -> str:
     return "auto"
 
 
-def _load_re2_module() -> ModuleType | None:
+def _load_re2_module() -> ModuleType:
     try:
         return importlib.import_module("re2")
-    except ImportError:
-        return None
+    except ImportError as exc:
+        raise RuntimeError(
+            "google-re2 is required for bounded McpVanguard rule matching. "
+            f"The re2 module could not be imported: {exc}"
+        ) from exc
 
 
 _RE2_MODULE = _load_re2_module()
-if _RE2_MODULE is None:
-    raise RuntimeError(
-        "google-re2 is required for bounded McpVanguard rule matching. "
-        "Reinstall McpVanguard with its declared dependencies."
-    )
 
 _BACKEND_MODE = _normalize_backend_mode(os.getenv("VANGUARD_REGEX_ENGINE"))
 _ACTIVE_BACKEND = "re2"
@@ -110,4 +108,4 @@ def compile(pattern: str, flags: int = 0) -> CompiledPattern:
 def never_match_pattern() -> CompiledPattern:
     # RE2 does not support (?!) negative lookahead, so use a contradiction both
     # engines accept.
-    return compile(r"\b\B")
+    return compile(r"\\b\\B")
