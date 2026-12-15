@@ -288,9 +288,9 @@ def _score_sync(
 ) -> tuple[float | None, str, SemanticProviderMetadata]:
     """Blocking call to available providers; run in the executor.
 
-    The retry/backoff loop shares one configured wall-clock budget. The HTTPX
-    timeout is phase-based, so an individual in-flight request can still
-    overrun that budget slightly.
+    The retry/backoff loop shares one configured wall-clock budget. HTTPX
+    timeouts are phase-based, so an individual in-flight request can outlive
+    that budget; the async waiter cannot terminate a running worker thread.
     """
     prompt = (
         tool_call_json + ("\n" + camo_annotations if camo_annotations else "")
