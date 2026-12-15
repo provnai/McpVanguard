@@ -81,6 +81,7 @@ McpVanguard tracks per-session patterns to detect anomalous agent behavior and c
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `VANGUARD_BEHAVIORAL_ENABLED` | `true` | Enable/disable Layer 3 behavioral analysis. |
+| `VANGUARD_BEH_PAYLOAD_LIMIT` | `65536` (64 KiB) | Maximum cumulative response bytes inspected per MCP session and upstream server. When the total exceeds this limit, BEH-004 blocks that response and later responses in the same session. Raise it only when normal workflows need more aggregate output. |
 | `VANGUARD_BEH_READ_LIMIT` | `50` | Maximum `read_file` calls per session before flagging. |
 | `VANGUARD_BEH_LIST_LIMIT` | `20` | Maximum `list_dir` calls per session before flagging. |
 | `VANGUARD_ENTROPY_HIGH` | `6.0` | $H(X)$ Threshold to apply a massive virtual rate limit penalty to the session. |

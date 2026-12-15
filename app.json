@@ -41,6 +41,11 @@
       "description": "Optional Layer 2 scoring. The balanced profile leaves it off until a reachable backend is configured; set true only after configuring one.",
       "required": false
     },
+    "VANGUARD_BEH_PAYLOAD_LIMIT": {
+      "description": "Maximum cumulative response bytes per MCP session and upstream server before BEH-004 blocks. Defaults to 65536 (64 KiB); raise only when normal workflows require more output.",
+      "required": false,
+      "value": "65536"
+    },
     "VANGUARD_REDIS_URL": {
       "description": "Optional Redis connection string for Layer 3 behavioral state.",
       "required": false

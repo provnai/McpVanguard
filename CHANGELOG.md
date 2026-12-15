@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.2.5] - Unreleased candidate
 
+### Changed
+- Raise the default cumulative BEH-004 response budget from 10 KiB to 64 KiB so normal MCP tool inventories fit the documented evaluation profile. Keep the limit bounded and operator-configurable; the filesystem wheel check clears inherited overrides and exercises this default.
+
 ### Security
 - Canonicalize missing Windows Safe Zone targets through the nearest existing handle so short-name roots do not cause false denials; fail closed when an existing path cannot be canonicalized.
 - Honor the configured semantic-inspection time budget across the proxy timeout and retry path; report backend failures as fail-closed inspection errors without assigning an invented risk score.
@@ -23,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add deterministic fail-closed semantic inspection coverage and run it in CI without relying on an operating-system filesystem path that may be rejected before the scorer starts.
 - Add regression coverage for credential-path aliases, URI decoding, remote URL values, default-deny precedence and Safe Zone boundaries.
 - Exercise the candidate wheel and source-only Windows evaluation kit in candidate-only CI; retain artifacts briefly for independent verification.
+- Update the MCP-38 large-response case to exceed the new default budget and keep BEH-004 benchmark coverage aligned with the release candidate.
 
 ## [filesystem-evaluation-kit-v1.2.0] - Unreleased candidate
 

@@ -90,7 +90,9 @@ async def exercise(root, guarded):
     report.write_text("first")
     draft.write_text("draft")
     env = kit.fixture_environment(root)
-    env.update(VANGUARD_MODE="enforce", VANGUARD_BEH_PAYLOAD_LIMIT="65536", PYTHONUTF8="1")
+    # This acceptance run must exercise the product default, not an inherited local override.
+    env.pop("VANGUARD_BEH_PAYLOAD_LIMIT", None)
+    env.update(VANGUARD_MODE="enforce", PYTHONUTF8="1")
     log = root / "probe.jsonl"
     command = [sys.executable, str(BASE / "filesystem_relay.py"), str(log), NODE,
                str(SERVER / "dist/index.js"), str(out), "--read-only-dir", str(src)]
