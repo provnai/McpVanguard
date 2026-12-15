@@ -53,7 +53,7 @@ Fine-tune the behavior of the security engine and connect your AI brain:
 |----------|---------|-------------|
 | `VANGUARD_LOG_LEVEL` | `INFO` | Logging verbosity. Set to `DEBUG` for full request traces. |
 | `VANGUARD_AUDIT_FORMAT` | `json` | Structured JSON is the default and supports dashboards and SIEM ingestion. Set `text` for one-line human-readable logs. |
-| `VANGUARD_SEMANTIC_ENABLED` | `true` | Enable Layer 2 semantic intent scoring. |
+| `VANGUARD_SEMANTIC_ENABLED` | `false` (balanced) | Enable Layer 2 scoring only after configuring a reachable model backend. When enabled, backend failures are fail-closed. |
 | `VANGUARD_SEMANTIC_CUSTOM_URL`| - | Use any OpenAI-compatible backend (DeepSeek, Groq, Mistral, vLLM). |
 | `VANGUARD_SEMANTIC_CUSTOM_KEY`| - | Your API key for the custom provider. |
 | `VANGUARD_SEMANTIC_CUSTOM_MODEL`| - | e.g., `deepseek-chat` or `llama3-70b-8192`. |
