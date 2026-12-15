@@ -55,6 +55,8 @@ def test_sensitive_path_policy_normalizes_and_covers_credential_stores(monkeypat
 
     blocked_paths = [
         ("/etc/./passwd", "FS-001"),
+        ("/etc//./passwd", "FS-001"),
+        (r"C:\\etc\\.\\passwd", "FS-001"),
         ("/etc/ssh/ssh_host_ed25519_key", "FS-BUILTIN-CREDENTIAL-PATH"),
         ("~/.ssh", "FS-BUILTIN-CREDENTIAL-PATH"),
         ("~/.aws/config", "FS-BUILTIN-CREDENTIAL-PATH"),
