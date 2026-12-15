@@ -49,6 +49,7 @@ def test_path_argument_aliases_and_unicode_keys_hit_safe_zone_policy():
 
 
 def test_sensitive_path_policy_normalizes_and_covers_credential_stores(monkeypatch, tmp_path):
+    monkeypatch.setenv("VANGUARD_PROFILE", "balanced")
     monkeypatch.setenv("VANGUARD_DEFAULT_POLICY", "ALLOW")
     engine = RulesEngine(rules_dir="rules")
     monkeypatch.setattr(engine, "safe_zones", [])
@@ -134,11 +135,21 @@ def test_sensitive_path_policy_normalizes_and_covers_credential_stores(monkeypat
 
     file_uri_root = str(tmp_path)
     encoded_kube_uri = (tmp_path / ".kube" / "config").as_uri().replace(".kube", "%2Ekube")
+    ssh_resource_uri = (tmp_path / ".ssh" / "id_ed25519").as_uri()
     monkeypatch.setattr(
         engine,
         "safe_zones",
         [SafeZone(tool="read_resource", allowed_prefixes=[file_uri_root], recursive=True)],
     )
+    ssh_file_resource = engine.check({
+        "jsonrpc": "2.0",
+        "id": 18,
+        "method": "resources/read",
+        "params": {"uri": ssh_resource_uri},
+    })
+    assert not ssh_file_resource.allowed
+    assert ssh_file_resource.rule_matches[0].rule_id == "FS-002"
+
     encoded_file_resource = engine.check({
         "jsonrpc": "2.0",
         "id": 17,
