@@ -257,6 +257,8 @@ def test_tool_scope_map_rejects_ambiguous_or_malformed_configuration():
         parse_tool_scope_map('{"lookup":"crm:read","Lookup_v2":"crm:write"}')
     with pytest.raises(ValueError, match="JSON object"):
         parse_tool_scope_map('["lookup"]')
+    with pytest.raises(ValueError, match="duplicate JSON object keys"):
+        parse_tool_scope_map('{"lookup":"crm:read","lookup":"crm:write"}')
     with pytest.raises(ValueError, match="scope strings"):
         parse_tool_scope_map('{"lookup":42}')
 

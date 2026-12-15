@@ -124,8 +124,16 @@ def parse_tool_scope_map(value: str | None = None) -> dict[str, str]:
     raw_value = os.getenv("VANGUARD_TOOL_SCOPE_MAP_JSON", "") if value is None else value
     if not raw_value.strip():
         return {}
+    def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, item in pairs:
+            if key in result:
+                raise ValueError("VANGUARD_TOOL_SCOPE_MAP_JSON contains duplicate JSON object keys.")
+            result[key] = item
+        return result
+
     try:
-        payload = json.loads(raw_value)
+        payload = json.loads(raw_value, object_pairs_hook=reject_duplicate_keys)
     except json.JSONDecodeError as exc:
         raise ValueError("VANGUARD_TOOL_SCOPE_MAP_JSON must be a JSON object.") from exc
     if not isinstance(payload, dict):
