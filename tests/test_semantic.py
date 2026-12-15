@@ -153,7 +153,42 @@ async def test_semantic_ollama_offline(mock_ollama_client, base_settings):
     
     assert res is not None
     assert res.action == "BLOCK"
+    assert res.rule_matches[0].rule_id == "SEM-FAIL-CLOSED"
+    assert res.semantic_score is None
     assert "fail-closed" in res.block_reason.lower()
+
+
+def test_semantic_retry_backoff_stays_within_timeout_budget(mock_ollama_client, base_settings, monkeypatch):
+    from dataclasses import replace
+    import httpx
+
+    class FakeClock:
+        now = 0.0
+
+        def monotonic(self):
+            return self.now
+
+        def sleep(self, seconds):
+            self.now += seconds
+
+    clock = FakeClock()
+    monkeypatch.setattr(semantic, "time", clock)
+    mock_ollama_client.post.side_effect = httpx.ConnectError("Connection refused")
+
+    score, reason, _ = semantic._score_sync(
+        "{}",
+        replace(base_settings, timeout=1.0),
+    )
+
+    assert score is None
+    assert mock_ollama_client.post.call_count == 2
+    assert clock.now == pytest.approx(1.0)
+    assert "2/3 attempts" in reason
+
+
+def test_semantic_timeout_rejects_nonfinite_environment_value(monkeypatch):
+    monkeypatch.setenv("VANGUARD_SEMANTIC_TIMEOUT_SECS", "nan")
+    assert semantic._get_settings().timeout == semantic.TIMEOUT
 
 
 @pytest.mark.asyncio
@@ -177,6 +212,7 @@ async def test_semantic_async_timeout_honors_fail_closed(base_settings, monkeypa
     assert res is not None
     assert res.action == "BLOCK"
     assert res.rule_matches[0].rule_id == "SEM-FAIL-CLOSED"
+    assert res.semantic_score is None
     assert "fail-closed" in res.block_reason.lower()
 
 @pytest.mark.asyncio
