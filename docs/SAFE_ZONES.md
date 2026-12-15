@@ -204,6 +204,12 @@ Hosted single-purpose tool:
 - If no safe zones are configured for a tool, that tool falls back to the rule and policy layers.
 - `recursive: false` means direct children only; use `recursive: true` when nested project access is expected.
 
+## Built-in Sensitive Path Checks
+
+The rules layer also blocks selected credential-bearing path arguments even when no Safe Zone is configured for the tool. The current built-in path floor recognizes the `.ssh`, `.aws`, `.gnupg`, `.kube`, and `.docker` directories; `.netrc` and `.npmrc`; Google Cloud `application_default_credentials.json`; and SSH host private keys under `/etc/ssh`. It warns on `/etc/hosts`, which can expose or alter host-resolution entries but is not itself a credential.
+
+Path matching normalizes slash direction and lexical dot segments such as `/etc/./passwd`, while retaining the original path value for traversal checks. These are string-level checks on covered path arguments: they do not read file contents, resolve symlinks, or provide OS-level isolation. Generic `.gitconfig` paths are not blocked by filename alone.
+
 ## Release Claim Guidance
 
 Safe Zones should be described as request-level path-policy checks for configured filesystem arguments. Do not describe them as a complete sandbox for all tool behavior. They constrain path-bearing MCP calls; they do not replace operating-system sandboxing, container hardening, network-egress policy, or least-privilege credentials.
