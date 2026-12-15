@@ -1231,7 +1231,9 @@ async def test_outer_inspection_timeout_is_not_swallowed_by_semantic_task():
 
 
 @pytest.mark.asyncio
-async def test_outer_watchdog_cancellation_is_timing_stable_and_blocks_before_upstream():
+async def test_outer_watchdog_cancellation_is_timing_stable_and_blocks_before_upstream(monkeypatch):
+    # This test targets timeout cancellation, not filesystem jail behavior.
+    monkeypatch.setenv("VANGUARD_DEFAULT_POLICY", "ALLOW")
     config = ProxyConfig()
     config.semantic_enabled = True
     config.semantic_fail_closed = True
@@ -1241,7 +1243,7 @@ async def test_outer_watchdog_cancellation_is_timing_stable_and_blocks_before_up
     proxy._write_to_server = AsyncMock()
     proxy.agent_reader = MagicMock()
     proxy.agent_reader.readline = AsyncMock(side_effect=[
-        b'{"jsonrpc":"2.0","id":"timing-stable-timeout","method":"tools/call","params":{"name":"read_file","arguments":{"path":"/workspace/example.txt"}}}\n',
+        b'{"jsonrpc":"2.0","id":"timing-stable-timeout","method":"tools/call","params":{"name":"timeout_test","arguments":{}}}\n',
         b"",
     ])
 
