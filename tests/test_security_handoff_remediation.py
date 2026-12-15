@@ -134,8 +134,14 @@ def test_sensitive_path_policy_normalizes_and_covers_credential_stores(monkeypat
     assert remote_url.allowed
 
     file_uri_root = str(tmp_path)
-    encoded_kube_uri = (tmp_path / ".kube" / "config").as_uri().replace(".kube", "%2Ekube")
-    ssh_resource_uri = (tmp_path / ".ssh" / "id_ed25519").as_uri()
+    kube_config = tmp_path / ".kube" / "config"
+    kube_config.parent.mkdir()
+    kube_config.write_text("synthetic kube config", encoding="utf-8")
+    ssh_key = tmp_path / ".ssh" / "id_ed25519"
+    ssh_key.parent.mkdir()
+    ssh_key.write_text("synthetic test key", encoding="utf-8")
+    encoded_kube_uri = kube_config.as_uri().replace(".kube", "%2Ekube")
+    ssh_resource_uri = ssh_key.as_uri()
     monkeypatch.setattr(
         engine,
         "safe_zones",
