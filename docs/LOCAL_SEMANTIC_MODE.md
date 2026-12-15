@@ -59,7 +59,8 @@ export VANGUARD_SEMANTIC_THRESHOLD_BLOCK="0.80"
 
 ### Balanced Default
 
-- `VANGUARD_SEMANTIC_ENABLED=true`
+- `VANGUARD_SEMANTIC_ENABLED=false` until a reachable backend is configured
+- Set `VANGUARD_SEMANTIC_ENABLED=true` to opt in after verifying the backend
 - `VANGUARD_SEMANTIC_FAIL_CLOSED=true`
 - `VANGUARD_SEMANTIC_THRESHOLD_WARN=0.50`
 - `VANGUARD_SEMANTIC_THRESHOLD_BLOCK=0.80`
@@ -85,12 +86,12 @@ export VANGUARD_SEMANTIC_THRESHOLD_BLOCK="0.80"
 These are the defaults we currently recommend after tuning against the adversarial corpus, benign false-positive corpus, and threshold sweep helpers:
 
 - Local developer mode:
-  - `VANGUARD_SEMANTIC_ENABLED=true`
+  - `VANGUARD_SEMANTIC_ENABLED=false` until a backend is configured
   - `VANGUARD_SEMANTIC_FAIL_CLOSED=true`
   - `VANGUARD_SEMANTIC_THRESHOLD_WARN=0.50`
   - `VANGUARD_SEMANTIC_THRESHOLD_BLOCK=0.80`
 - Hosted gateway mode:
-  - `VANGUARD_SEMANTIC_ENABLED=true`
+  - `VANGUARD_SEMANTIC_ENABLED=false` until a backend is configured
   - `VANGUARD_SEMANTIC_FAIL_CLOSED=true`
   - `VANGUARD_SEMANTIC_THRESHOLD_WARN=0.50`
   - `VANGUARD_SEMANTIC_THRESHOLD_BLOCK=0.80`
@@ -100,12 +101,12 @@ These are the defaults we currently recommend after tuning against the adversari
   - `VANGUARD_SEMANTIC_THRESHOLD_WARN=0.40`
   - `VANGUARD_SEMANTIC_THRESHOLD_BLOCK=0.70`
 - Cost / latency sensitive mode:
-  - `VANGUARD_SEMANTIC_ENABLED=true`
+  - `VANGUARD_SEMANTIC_ENABLED=false` by default; enable only with a reachable backend
   - `VANGUARD_SEMANTIC_FAIL_CLOSED=false` only if you explicitly accept warning-mode fallback
   - `VANGUARD_SEMANTIC_THRESHOLD_WARN=0.60`
   - `VANGUARD_SEMANTIC_THRESHOLD_BLOCK=0.85`
 
-For most users, the balanced default is the safest starting point. It keeps fail-closed behavior on, gives enough room for benign quoted or educational text, and still blocks the obvious attack patterns we are tuning for.
+The balanced profile starts with Layer 2 disabled. If you enable semantic scoring, use a reachable backend, keep fail-closed behavior enabled, and validate latency and false positives on your workflow.
 
 ## Environment Variables
 

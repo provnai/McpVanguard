@@ -10,7 +10,7 @@
       "value": "sk-PLACEHOLDER-CHANGE-ME"
     },
     "VANGUARD_API_KEY_SCOPES": {
-      "description": "Optional comma-separated scopes for the shared API key. For recognized filesystem tools, scope:io permits both reads and writes. Unset means no tool scopes are granted.",
+      "description": "Optional comma-separated scopes for the shared API key. For recognized filesystem tools, scope:io permits both reads and writes. Unset means no scopes are granted.",
       "required": false
     },
     "VANGUARD_TOOL_SCOPE_MAP_JSON": {
@@ -35,6 +35,10 @@
     },
     "VANGUARD_OLLAMA_URL": {
       "description": "Optional Ollama base URL for Layer 2 semantic scoring.",
+      "required": false
+    },
+    "VANGUARD_SEMANTIC_ENABLED": {
+      "description": "Optional Layer 2 scoring. The balanced profile leaves it off until a reachable backend is configured; set true only after configuring one.",
       "required": false
     },
     "VANGUARD_REDIS_URL": {
