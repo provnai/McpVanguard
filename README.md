@@ -16,6 +16,55 @@ Existing MCP servers do not need to be rewritten.
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://python.org)
 
+## Try the native-versus-gateway comparison
+
+Run a local comparison against the official MCP filesystem server using generated
+files. The native run uses the server's read-only input root and writable output
+root. The gateway run keeps those same roots and adds per-tool path rules.
+It can, for example, block overwriting a file inside the writable output root
+while still allowing an append to that report and writes inside a staging
+directory. The comparison exercises 16 discovered tools and nine calls per mode.
+It observes the separate upstream process path, checks gateway audit decisions,
+and verifies the resulting fixture files. It writes no customer or personal data.
+
+Requirements: Python 3.12, Node.js 24, Git, and internet access to install the
+Python and npm dependencies. From a fresh clone:
+
+~~~bash
+git clone https://github.com/provnai/McpVanguard.git
+cd McpVanguard
+python -m venv .venv
+~~~
+
+On Windows PowerShell, activate, install, and run:
+
+~~~powershell
+.\.venv\Scripts\Activate.ps1
+python -m pip install .
+npm ci --prefix scripts/filesystem-evaluation --ignore-scripts --no-audit --no-fund
+python scripts/check_filesystem_wheel.py --report comparison.json
+~~~
+
+On Linux, use:
+
+~~~bash
+source .venv/bin/activate
+python -m pip install .
+npm ci --prefix scripts/filesystem-evaluation --ignore-scripts --no-audit --no-fund
+python scripts/check_filesystem_wheel.py --report comparison.json
+~~~
+
+The comparison prints a concise result; comparison.json contains the
+machine-readable evidence. The CI matrix covers Linux and Windows; macOS is not
+separately verified. See
+[the evaluation guide](docs/SELF_SERVICE_EVALUATION.md) for what the result
+means and what it does not prove.
+
+This is a local integration demonstration, not an independent security audit or
+a production-readiness claim. Safe Zones inspect configured request arguments;
+they are not OS filesystem isolation or network-egress control. The test only
+covers the pinned server and synthetic scenario.
+
 ## Why Developers Use It
 
 MCP workflows are powerful, but once tools touch files, shells, or networks, guardrails matter.
@@ -38,9 +87,9 @@ McpVanguard is for developers and platform teams who want explicit policy enforc
 - track repeated suspicious behavior over time
 - emit structured audit and telemetry signals for routed decisions
 
-## Quick Synthetic Verification
+## Quick Synthetic Verification (secondary)
 
-The credential-free synthetic check is included in McpVanguard 2.2.4. In a fresh virtual environment, outside the source checkout, run
+The credential-free synthetic check is included in the currently published McpVanguard 2.2.4. In a fresh virtual environment, outside the source checkout, run
 
 ```bash
 python -m pip install mcp-vanguard==2.2.4
@@ -73,9 +122,9 @@ tests the wheel built from source against the server's own read-only controls.
 
 ## Quickstart
 
-The signed workspace setup and hosted Origin changes below are unreleased.
-Use a separate fresh virtual environment and run from the repository root.
-A local wheel can report the same version as PyPI 2.2.4.
+This checkout contains the unpublished 2.2.5 release candidate. Until it is
+released, PyPI still serves 2.2.4. Use a separate fresh virtual environment
+and run from the repository root.
 
 ```bash
 python -m pip install .

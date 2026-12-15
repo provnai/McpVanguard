@@ -1,6 +1,6 @@
 # McpVanguard Filesystem Evaluation Kit
 
-**Unreleased source update.** Use this checkout for the updated pins.
+**Filesystem evaluation kit v1.2.0 candidate (unreleased source-only update).** Use this checkout for the updated pins. The candidate can validate the unpublished McpVanguard 2.2.5 wheel built by CI; no PyPI release or stable kit tag has been created.
 The historical [v1.1.0 archive](https://github.com/provnai/McpVanguard/releases/tag/filesystem-evaluation-kit-v1.1.0)
 used McpVanguard 2.2.3 and filesystem 2.4.2. The four-call walkthrough
 compares native roots alone with gateway policy. For a separate comparison
@@ -16,14 +16,20 @@ The public `mcp-vanguard==2.2.4` synthetic verifier (`python -m core.demo_verify
 it uses an in-memory upstream. It does not exercise this real-upstream filesystem walkthrough or
 replace its process-path evidence. See the [PyPI 2.2.4 package description](https://pypi.org/project/mcp-vanguard/2.2.4/).
 
-The supported walkthrough target is Windows, CPython 3.12.14, Node 24.22.1, npm 10.9.4,
-McpVanguard 2.2.4 and the official `@modelcontextprotocol/server-filesystem@2.4.3`. The fixture
+The supported walkthrough target is Windows, CPython 3.12, Node 24.22.1, npm 10.9.4,
+the default published McpVanguard 2.2.4 package (or an explicitly supplied 2.2.5
+candidate wheel), and the official `@modelcontextprotocol/server-filesystem@2.4.3`. The fixture
 rejects other operating systems and product or server versions instead of presenting them as
 tested. A successful report fingerprints the installed distribution files, runner, upstream
 entry point, profile and ruleset. The installed-file digest is not a signature or the original
 wheel archive hash. The scenario needs no LLM, account, API key, customer data or hosted
 service. Fixture processes receive a minimal environment rather than the caller's
 credential-bearing environment.
+
+**Known 2.2.4 Windows limitation:** During candidate validation, the published 2.2.4 package
+reproduced a Safe Zone false denial for a new file beneath an allowed root when the Windows
+temporary path used an 8.3 short-name alias. This is a denial in the synthetic scenario; it did
+not demonstrate a write escaping the configured root. The source correction is in [PR #66](https://github.com/provnai/McpVanguard/pull/66), and the unpublished 2.2.5 candidate passed the same Windows kit path in CI. The kit's default lock remains 2.2.4, so a default run may reproduce this issue on Windows when the relevant short-name path condition occurs. Use the explicit 2.2.5 candidate-wheel override below to validate the candidate behavior; 2.2.5 is not yet a PyPI release.
 
 For the guarded run, the runner copies the vendor rule files, manifest and detached signature
 verbatim from the installed McpVanguard package, then adds a synthetic operator-owned
@@ -38,7 +44,7 @@ Windows fix through 2.4.0, fixed in 2.4.1. This checkout pins filesystem 2.4.3 f
 [upstream v2.8.0 release](https://github.com/modelcontextprotocol/servers/releases/tag/v2.8.0).
 This does not establish that the server is vulnerability-free.
 
-The runner requires CPython 3.12.14, Node 24.22.1 and npm 10.9.4. It selects an `npm-cli.js`
+The runner accepts CPython 3.12 and requires Node 24.22.1 and npm 10.9.4. The report records the exact Python patch version. It selects an `npm-cli.js`
 whose adjacent package metadata identifies npm 10.9.4, then checks the CLI's actual version
 inside the disposable directory. Node 24.22.1 bundles npm 11.19.1, so install or select npm
 10.9.4 and pass its CLI path with `-NpmCli`. The report includes hashes for the CLI and its
@@ -72,7 +78,7 @@ from McpVanguard before the request reaches the sole configured upstream path.
 
 - Windows (the walkthrough is validated on Windows 11).
 - PowerShell 5.1 or later.
-- CPython 3.12.14 and Node.js 24.22.1; pass the paths to their executables below.
+- CPython 3.12 and Node.js 24.22.1; pass the paths to their executables below.
 - An npm 10.9.4 `npm-cli.js` installation. If multiple npm versions are installed, pass the intended CLI path with `-NpmCli`.
 - Internet access to `pypi.org` and `registry.npmjs.org` so the wrapper can install the locked dependencies in temporary directories.
 
@@ -85,18 +91,31 @@ reported per-file SHA-256 against its local file, including the separate probe.
 Hashes are emitted in the report rather than embedded here to avoid a self-hash.
 
 Use this complete source checkout; the ten-file kit is not
-included in the 2.2.4 PyPI wheel or source distribution. The launcher requires PowerShell 5.1 or later.
+included in the PyPI wheel or source distribution. By default, the hash-locked
+Python environment installs published McpVanguard 2.2.4. To test the candidate
+wheel built from this branch, add -McpVanguardWheel <path-to-wheel> and
+-McpVanguardWheelVersion 2.2.5 to the PowerShell command. The wrapper installs
+that local wheel into its temporary environment after installing the 2.2.4
+dependency lock, runs pip check, validates the wheel metadata and SHA-256, and
+confirms every other locked dependency still matches. The JSON report records
+both the unchanged lock pin and the installed candidate version. Without both
+candidate parameters, the 2.2.4 lock behavior remains in force. The launcher requires PowerShell 5.1 or later.
 The validated shells are Windows PowerShell 5.1.26100.9818 (Desktop) and
 PowerShell 7.6.9 (Core). Other builds are not separately validated.
 The full report records the executing PowerShell version and edition.
 In either shell, set these paths to the actual CPython
-3.12.14 and Node 24.22.1 executables on the machine, then run:
+3.12 and Node 24.22.1 executables on the machine, then run:
 
 ```powershell
 $pythonExe = 'C:\Path\To\Python312\python.exe'
 $nodeExe = 'C:\Path\To\Node24\node.exe'
 $npmCli = 'C:\Path\To\npm10\node_modules\npm\bin\npm-cli.js'
 & .\scripts\run_filesystem_walkthrough.ps1 -PythonExe $pythonExe -NodeExe $nodeExe -NpmCli $npmCli
+
+# Optional: use the unpublished 2.2.5 wheel downloaded from the candidate CI artifact.
+$wheel = 'C:\Path\To\mcp_vanguard-2.2.5-py3-none-any.whl'
+& .\scripts\run_filesystem_walkthrough.ps1 -PythonExe $pythonExe -NodeExe $nodeExe -NpmCli $npmCli `
+    -McpVanguardWheel $wheel -McpVanguardWheelVersion '2.2.5'
 ```
 
 The PowerShell wrapper above is the canonical clean-kit run. It prepares
@@ -136,14 +155,15 @@ dependency locks, npm version and CLI digest, and the digest of every kit file.
 It also records the Python implementation/build and pip version bootstrapped by
 the selected Python distribution. pip is an installer prerequisite, not a locked
 project dependency; the actual installed Python packages are still required to
-match the hash-locked requirements file. The included locks pin
-`mcp-vanguard==2.2.4` and
-`@modelcontextprotocol/server-filesystem==2.4.3`, plus their transitive
+match the hash-locked requirements file. The Python lock keeps
+`mcp-vanguard==2.2.4` as its default and includes a pinned `google-re2`
+dependency for the optional 2.2.5 candidate wheel. It also pins
+`@modelcontextprotocol/server-filesystem==2.4.3` and the transitive
 dependencies. Refresh those locks only after reviewing the new package versions
 and their security advisories.
 
 Historical maintainer observation on 2026-10-29, before the separate probe was added: the complete runner took 37.9 seconds on
-Windows 11 with CPython 3.12.14, Node 24.22.1 and npm 10.9.4 already installed.
+Windows 11 with CPython 3.12, Node 24.22.1 and npm 10.9.4 already installed.
 This included a fresh temporary environment, dependency installation and all three
 scenarios; it does not include provisioning Python or Node, and is not an independent
 or cross-machine timing result. Cold-run timing on another machine remains unknown.

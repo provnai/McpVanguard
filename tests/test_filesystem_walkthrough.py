@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import queue
 import threading
 import time
+import zipfile
 
 
 VALID_INITIALIZE = {"protocolVersion": "2025-11-25", "capabilities": {},
@@ -605,7 +606,7 @@ def test_wrong_server_version_fails_before_starting_process(monkeypatch, tmp_pat
     ("os_name", "python_version", "python_implementation", "node_version", "message"),
     [
         ("Linux", "3.12.14", "CPython", "v24.22.1", "Windows only"),
-        ("Windows", "3.13.0", "CPython", "v24.22.1", "Python 3.12.14"),
+        ("Windows", "3.13.0", "CPython", "v24.22.1", "Python 3.12"),
         ("Windows", "3.12.14", "PyPy", "v24.22.1", "CPython only"),
         ("Windows", "3.12.14", "CPython", "v22.21.1", "Node v24.22.1"),
     ],
@@ -622,6 +623,18 @@ def test_unverified_environment_is_rejected(monkeypatch, os_name, python_version
 
     with pytest.raises(RuntimeError, match=message):
         module.validate_environment()
+
+
+def test_environment_accepts_cpython_312_patch(monkeypatch):
+    module = load_example()
+    monkeypatch.setattr(module.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(module.platform, "python_version", lambda: "3.12.10")
+    monkeypatch.setattr(module.platform, "python_implementation", lambda: "CPython")
+    monkeypatch.setattr(module, "node", "node")
+    monkeypatch.setattr(module.subprocess, "run", lambda *args, **kwargs:
+                        SimpleNamespace(stdout="v24.22.1"))
+
+    assert module.validate_environment() == "v24.22.1"
 
 
 def test_python_lock_checks_every_locked_distribution(monkeypatch, tmp_path):
@@ -642,6 +655,54 @@ def test_python_lock_checks_every_locked_distribution(monkeypatch, tmp_path):
     installed["anyio"] = "4.15.2"
     with pytest.raises(RuntimeError, match="Python lock mismatch for anyio"):
         module.python_lock_identity(lock)
+
+
+
+def test_candidate_wheel_identity_reads_metadata_and_hashes_file(tmp_path):
+    module = load_example()
+    wheel = tmp_path / "mcp_vanguard-2.2.5-py3-none-any.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr(
+            "mcp_vanguard-2.2.5.dist-info/METADATA",
+            "Metadata-Version: 2.1\nName: mcp-vanguard\nVersion: 2.2.5\n\n",
+        )
+
+    identity = module.candidate_wheel_identity(wheel, "2.2.5")
+
+    assert identity["version"] == "2.2.5"
+    assert identity["filename"] == wheel.name
+    assert identity["sha256"] == module.sha256_file(wheel)
+    with pytest.raises(RuntimeError, match="metadata"):
+        module.candidate_wheel_identity(wheel, "2.2.4")
+
+
+def test_candidate_wheel_identity_rejects_non_wheel_and_duplicate_metadata(tmp_path):
+    module = load_example()
+    with pytest.raises(RuntimeError, match="existing .whl"):
+        module.candidate_wheel_identity(tmp_path / "missing.zip", "2.2.5")
+    wheel = tmp_path / "duplicate.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        for name in ("one.dist-info/METADATA", "two.dist-info/METADATA"):
+            archive.writestr(name, "Name: mcp-vanguard\nVersion: 2.2.5\n\n")
+    with pytest.raises(RuntimeError, match="one bounded METADATA"):
+        module.candidate_wheel_identity(wheel, "2.2.5")
+
+
+def test_python_lock_allows_only_declared_candidate_override(monkeypatch, tmp_path):
+    module = load_example()
+    lock = tmp_path / "requirements.lock"
+    lock.write_text("mcp-vanguard==2.2.4\nanyio==4.15.1\n", encoding="utf-8")
+    installed = {"mcp-vanguard": "2.2.5", "anyio": "4.15.1"}
+    monkeypatch.setattr(module.importlib.metadata, "version", lambda name: installed[name])
+
+    identity = module.python_lock_identity(lock, candidate_version="2.2.5")
+
+    assert identity["locked_mcpvanguard_version"] == "2.2.4"
+    assert identity["installed_mcpvanguard_version"] == "2.2.5"
+    assert identity["candidate_override"] is True
+    installed["anyio"] = "4.15.2"
+    with pytest.raises(RuntimeError, match="Python lock mismatch for anyio"):
+        module.python_lock_identity(lock, candidate_version="2.2.5")
 
 
 def test_npm_lock_requires_exact_upstream_dependency(tmp_path):

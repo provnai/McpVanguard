@@ -7,13 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.5] - Unreleased candidate
+
 ### Security
 - Canonicalize missing Windows Safe Zone targets through the nearest existing handle so short-name roots do not cause false denials; fail closed when an existing path cannot be canonicalized.
+- Honor the configured semantic-inspection time budget across the proxy timeout and retry path; report backend failures as fail-closed inspection errors without assigning an invented risk score.
+- Normalize covered local filesystem paths before credential classification and enforce a built-in deny floor for high-risk credential locations. Preserve explicit signed-rule decisions and ensure advisory WARN responses cannot override a default-deny rule.
 - Extend name-based scope gates to common filesystem, shell, HTTP, and namespaced MCP tool names; support exact operator mappings and an optional required scope for otherwise-unmapped names.
 - Allow operators to grant explicit scopes to the shared API-key principal without treating those scopes as verified bearer claims or administrator authority.
 
 ### Documentation
-- Explain shared API-key scope semantics, the read/write breadth of `scope:io`, and the default treatment of unmapped tools.
+- Explain shared API-key scope semantics, the read/write breadth of scope:io, and the default treatment of unmapped tools. Lead the self-service workflow with the generated-file native-versus-gateway comparison and machine-readable evidence; keep the separately versioned Windows evaluation kit candidate distinct from the runtime release.
+
+### Verification
+- Add deterministic fail-closed semantic inspection coverage and run it in CI without relying on an operating-system filesystem path that may be rejected before the scorer starts.
+- Add regression coverage for credential-path aliases, URI decoding, remote URL values, default-deny precedence and Safe Zone boundaries.
+- Exercise the candidate wheel and source-only Windows evaluation kit in candidate-only CI; retain artifacts briefly for independent verification.
+
+## [filesystem-evaluation-kit-v1.2.0] - Unreleased candidate
+
+### Evaluation kit
+- Keep published McpVanguard 2.2.4 and filesystem server 2.4.3 as the default Windows walkthrough target; allow a separately identified 2.2.5 candidate wheel for the same synthetic run.
+- Keep the published 2.2.4 runtime pin as the default; add a hash-locked `google-re2` dependency required by the 2.2.5 candidate wheel, run `pip check`, and report the pinned package version and any explicit candidate override.
+- Add candidate-only CI evidence for the runtime wheel, source distribution, native-versus-gateway report, and Windows evaluation kit. No stable kit tag or package release is created by this candidate.
 
 ## [2.2.4] - 2026-12-09 (Security and Protocol Hardening)
 

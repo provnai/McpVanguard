@@ -1,1 +1,3 @@
+# Candidate-only runtime dependency; the default McpVanguard target remains 2.2.4.
+google-re2==1.1.20251105
 mcp-vanguard==2.2.4

@@ -437,7 +437,7 @@ wheels = [
 
 [[package]]
 name = "mcp-vanguard"
-version = "2.2.4"
+version = "2.2.5"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },

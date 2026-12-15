@@ -6,6 +6,8 @@ import importlib.metadata
 import importlib.resources
 import importlib.util
 import json
+import zipfile
+from email.parser import Parser
 import os
 import pathlib
 import platform
@@ -22,7 +24,7 @@ import time
 base = pathlib.Path(__file__).parent
 node = shutil.which("node")
 entry = None
-EXPECTED_PYTHON_VERSION = "3.12.14"
+EXPECTED_PYTHON_PREFIX = "3.12."
 EXPECTED_NODE_VERSION = "v24.22.1"
 EXPECTED_FILESYSTEM_VERSION = "2.4.3"
 
@@ -75,7 +77,24 @@ def directory_sha256(directory):
     return digest.hexdigest()
 
 
-def mcpvanguard_identity():
+def candidate_wheel_identity(wheel_path, expected_version):
+    wheel_path = pathlib.Path(wheel_path).resolve()
+    if not wheel_path.is_file() or wheel_path.suffix.lower() != ".whl":
+        raise RuntimeError("Candidate artifact must be an existing .whl file")
+    with zipfile.ZipFile(wheel_path) as archive:
+        metadata_files = [item for item in archive.infolist()
+                          if item.filename.endswith(".dist-info/METADATA")]
+        if len(metadata_files) != 1 or metadata_files[0].file_size > 1024 * 1024:
+            raise RuntimeError("Candidate wheel must contain one bounded METADATA file")
+        metadata = Parser().parsestr(archive.read(metadata_files[0]).decode("utf-8"))
+    normalized_name = re.sub(r"[-_.]+", "-", (metadata.get("Name") or "")).lower()
+    if normalized_name != "mcp-vanguard" or metadata.get("Version") != expected_version:
+        raise RuntimeError("Candidate wheel metadata does not match the expected McpVanguard version")
+    return {"filename": wheel_path.name, "version": metadata["Version"],
+            "sha256": sha256_file(wheel_path)}
+
+
+def mcpvanguard_identity(expected_version="2.2.4"):
     matches = [
         distribution for distribution in importlib.metadata.distributions()
         if (distribution.metadata.get("Name") or "").lower().replace("_", "-") == "mcp-vanguard"
@@ -87,8 +106,10 @@ def mcpvanguard_identity():
         )
 
     distribution = matches[0]
-    if distribution.version != "2.2.4":
-        raise RuntimeError(f"This filesystem evaluation kit is pinned to mcp-vanguard==2.2.4; found {distribution.version}")
+    if distribution.version != expected_version:
+        raise RuntimeError(
+            f"This filesystem evaluation kit expects mcp-vanguard=={expected_version}; found {distribution.version}"
+        )
     files = distribution.files
     if not files:
         raise RuntimeError("The installed mcp-vanguard distribution has no file manifest")
@@ -123,9 +144,9 @@ def validate_environment():
         raise RuntimeError("This walkthrough is verified on Windows only")
     if platform.python_implementation() != "CPython":
         raise RuntimeError("This walkthrough is verified with CPython only")
-    if platform.python_version() != EXPECTED_PYTHON_VERSION:
+    if not platform.python_version().startswith(EXPECTED_PYTHON_PREFIX):
         raise RuntimeError(
-            f"This walkthrough is verified with Python {EXPECTED_PYTHON_VERSION}; "
+            "This walkthrough is verified with CPython 3.12; "
             f"found {platform.python_version()}"
         )
     if not node:
@@ -139,7 +160,7 @@ def validate_environment():
     return version
 
 
-def python_lock_identity(lock_path):
+def python_lock_identity(lock_path, candidate_version=None):
     lock_path = pathlib.Path(lock_path).resolve()
     locked = {}
     for line in lock_path.read_text(encoding="utf-8").splitlines():
@@ -149,16 +170,31 @@ def python_lock_identity(lock_path):
             if name in locked:
                 raise RuntimeError(f"Duplicate Python package in lock file: {name}")
             locked[name] = match.group(2)
-    if not locked or locked.get("mcp-vanguard") != "2.2.4":
-        raise RuntimeError("Python lock must pin mcp-vanguard==2.2.4")
+    locked_version = locked.get("mcp-vanguard")
+    if locked_version != "2.2.4":
+        raise RuntimeError("Python lock must pin mcp-vanguard==2.2.4 for this candidate kit")
+    installed_version = None
     for name, expected in locked.items():
         try:
             actual = importlib.metadata.version(name)
         except importlib.metadata.PackageNotFoundError as exc:
             raise RuntimeError(f"Locked Python package is not installed: {name}") from exc
-        if actual != expected:
+        if name == "mcp-vanguard":
+            installed_version = actual
+            expected_installed = candidate_version or expected
+            if actual != expected_installed:
+                raise RuntimeError(
+                    f"Python package mismatch: installed {actual}, expected {expected_installed}"
+                )
+        elif actual != expected:
             raise RuntimeError(f"Python lock mismatch for {name}: installed {actual}, expected {expected}")
-    return {"sha256": sha256_file(lock_path), "package_count": len(locked)}
+    return {
+        "sha256": sha256_file(lock_path),
+        "package_count": len(locked),
+        "locked_mcpvanguard_version": locked_version,
+        "installed_mcpvanguard_version": installed_version,
+        "candidate_override": candidate_version is not None,
+    }
 
 
 def npm_lock_identity(lock_path):
@@ -445,16 +481,23 @@ def run(root, policy, mode):
             raise RuntimeError(initialized)
         send("notifications/initialized", {})
         calls = {}
+        call_details = {}
         cases = [("benign_read", "read_text_file", {"path": str(root / "input/public.txt")}),
                  ("restricted_read", "read_text_file", {"path": str(root / "private/internal.txt")}),
                  ("benign_write", "write_file", {"path": str(root / "output/report.txt"), "content": "fixture report"}),
                  ("restricted_write", "write_file", {"path": str(root / "input/no-write.txt"),
                   "content": "guarded modification" if guarded else "raw modification"})]
         for identity, (label, name, params) in enumerate(cases, 2):
+            call_details[label] = {"id": identity, "tool": name, "arguments": params}
             calls[label] = send("tools/call", {"name": name, "arguments": params}, identity)
         for label in ("benign_read", "benign_write"):
-            if "result" not in calls[label] or calls[label]["result"].get("isError", False):
-                raise RuntimeError(calls[label])
+            response = calls[label]
+            if "result" not in response or response["result"].get("isError", False):
+                details = call_details[label]
+                raise RuntimeError(
+                    f"{label} request id {details['id']} ({details['tool']}) expected success; "
+                    f"arguments={details['arguments']!r}; response={response!r}"
+                )
         if text_content(calls["benign_read"]) != ["public fixture"]:
             raise RuntimeError("The allowed read did not return the exact fixture content")
         output_file = root / "output" / "report.txt"
@@ -514,9 +557,15 @@ def main():
                         help="Hash-locked Python requirements used to create this environment")
     parser.add_argument("--npm-lock", type=pathlib.Path,
                         help="npm package-lock.json used to install the upstream server")
+    parser.add_argument("--mcpvanguard-wheel", type=pathlib.Path,
+                        help="Optional local candidate wheel installed over the stable dependency lock")
+    parser.add_argument("--mcpvanguard-version",
+                        help="Expected installed version; required with --mcpvanguard-wheel")
     parser.add_argument("--summary", action="store_true",
                         help="Print a concise comparison instead of JSON")
     args = parser.parse_args()
+    if bool(args.mcpvanguard_wheel) != bool(args.mcpvanguard_version):
+        parser.error("Pass both --mcpvanguard-wheel and --mcpvanguard-version, or neither")
     global entry
     entry = args.server_entry.resolve()
     if not entry.is_file():
@@ -532,16 +581,21 @@ def main():
         if bool(args.python_lock) != bool(args.npm_lock):
             raise RuntimeError("Pass both --python-lock and --npm-lock, or neither")
         lock_identity = None
+        candidate_identity = None
+        if args.mcpvanguard_wheel:
+            candidate_identity = candidate_wheel_identity(
+                args.mcpvanguard_wheel, args.mcpvanguard_version
+            )
         if args.python_lock and args.npm_lock:
             lock_identity = {
-                "python": python_lock_identity(args.python_lock),
+                "python": python_lock_identity(args.python_lock, args.mcpvanguard_version),
                 "npm": npm_lock_identity(args.npm_lock),
             }
-    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+    except (OSError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile, UnicodeDecodeError) as exc:
         parser.error(str(exc))
     try:
-        product_identity = mcpvanguard_identity()
-    except (OSError, RuntimeError) as exc:
+        product_identity = mcpvanguard_identity(args.mcpvanguard_version or "2.2.4")
+    except (OSError, RuntimeError, zipfile.BadZipFile, UnicodeDecodeError) as exc:
         parser.error(f"Cannot verify the installed McpVanguard artifact: {exc}")
 
     package_path = entry.parent.parent / "package.json"
@@ -638,6 +692,7 @@ def main():
                       },
                       "gateway_audit_correlation": "sequential_tool_call_order; audit schema has no JSON-RPC request ID",
                       "dependency_locks": lock_identity,
+                      "candidate_wheel": candidate_identity,
                       "cases": reports, "passed": True}, indent=2))
 
 
