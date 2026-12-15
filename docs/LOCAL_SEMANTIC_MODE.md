@@ -135,7 +135,7 @@ The current supported variables are:
 
 A timeout or unavailable backend in fail-closed mode blocks the call with `SEM-FAIL-CLOSED` and no semantic risk score. A successfully returned score above the configured threshold is reported separately as `SEM-BLOCK`.
 
-The scorer currently runs synchronous HTTPX calls in a worker thread. Retries and backoff share the configured budget, but HTTPX timeouts are phase-based and cancelling the async wait cannot stop a request already running in that thread. An in-flight call can therefore outlive the caller's fail-closed response until its HTTP operation returns. Invalid, non-finite, or non-positive timeout values fall back to the built-in default.
+The scorer currently runs synchronous HTTPX calls in a worker thread. Retries and backoff share the configured budget, but HTTPX timeouts are phase-based and cancelling the async wait cannot stop a request already running in that thread. An in-flight call can therefore outlive the caller's fail-closed response until its HTTP operation returns. Invalid, non-finite, or non-positive timeout values fall back to the built-in default; values above 120 seconds are capped at 120 seconds.
 
 ## Notes
 
