@@ -110,8 +110,8 @@ if (-not (Test-Path -LiteralPath $NodeExe -PathType Leaf)) {
 
 $pythonCheck = Invoke-IsolatedCommand -FilePath $PythonExe -ArgumentList @('--version')
 $pythonVersion = ($pythonCheck.Output -join "`n").Trim()
-if ($pythonCheck.ExitCode -ne 0 -or $pythonVersion -ne 'Python 3.12.14') {
-    throw "Use CPython 3.12.14; found '$pythonVersion'"
+if ($pythonCheck.ExitCode -ne 0 -or $pythonVersion -notmatch '^Python 3\.12\.\d+$') {
+    throw "Use CPython 3.12; found '$pythonVersion'"
 }
 $nodeCheck = Invoke-IsolatedCommand -FilePath $NodeExe -ArgumentList @('--version')
 $nodeVersion = ($nodeCheck.Output -join "`n").Trim()
@@ -272,7 +272,7 @@ try {
     }
     $json = $evaluationResult.Output -join "`n"
     $report = $json | ConvertFrom-Json
-    if (-not $report.passed -or $report.environment.python -ne '3.12.14' -or
+    if (-not $report.passed -or $report.environment.python -notmatch '^3\.12\.\d+$' -or
         $report.environment.python_implementation -ne 'CPython' -or
         [string]::IsNullOrWhiteSpace([string]$report.environment.pip) -or
         $report.environment.node -ne 'v24.22.1' -or $report.upstream.version -ne '2.4.3' -or

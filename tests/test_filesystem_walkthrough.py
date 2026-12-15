@@ -606,7 +606,7 @@ def test_wrong_server_version_fails_before_starting_process(monkeypatch, tmp_pat
     ("os_name", "python_version", "python_implementation", "node_version", "message"),
     [
         ("Linux", "3.12.14", "CPython", "v24.22.1", "Windows only"),
-        ("Windows", "3.13.0", "CPython", "v24.22.1", "Python 3.12.14"),
+        ("Windows", "3.13.0", "CPython", "v24.22.1", "Python 3.12"),
         ("Windows", "3.12.14", "PyPy", "v24.22.1", "CPython only"),
         ("Windows", "3.12.14", "CPython", "v22.21.1", "Node v24.22.1"),
     ],
@@ -623,6 +623,18 @@ def test_unverified_environment_is_rejected(monkeypatch, os_name, python_version
 
     with pytest.raises(RuntimeError, match=message):
         module.validate_environment()
+
+
+def test_environment_accepts_cpython_312_patch(monkeypatch):
+    module = load_example()
+    monkeypatch.setattr(module.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(module.platform, "python_version", lambda: "3.12.10")
+    monkeypatch.setattr(module.platform, "python_implementation", lambda: "CPython")
+    monkeypatch.setattr(module, "node", "node")
+    monkeypatch.setattr(module.subprocess, "run", lambda *args, **kwargs:
+                        SimpleNamespace(stdout="v24.22.1"))
+
+    assert module.validate_environment() == "v24.22.1"
 
 
 def test_python_lock_checks_every_locked_distribution(monkeypatch, tmp_path):

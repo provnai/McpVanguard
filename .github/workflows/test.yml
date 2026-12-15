@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12.14"
+          python-version: "3.12"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "24.22.1"
@@ -47,7 +47,7 @@ jobs:
         if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'codex/release-candidate-v2.2.5-')
         shell: bash
         run: |
-          python -c 'import json, pathlib, os; p=pathlib.Path("dist/native-vs-gateway-" + os.environ["RUNNER_OS"] + ".json"); r=json.loads(p.read_text(encoding="utf-8")); assert r["passed"] is True; assert r["schema"] == "provnai.mcpvanguard.native-vs-gateway.v1"; assert r["package"]["version"] == "2.2.5"; assert r["package"]["wheel"]["version"] == "2.2.5"; assert len(r["runs"]["native"]["tool_inventory"]) == 16; assert r["runs"]["native"]["tool_call_count"] == 9; assert r["runs"]["gateway"]["blocked_before_upstream_call_ids"] == [4, 6, 10]; assert r["runs"]["gateway"]["observed_upstream_call_ids"] == [3, 5, 7, 8, 9, 11]; assert all(x["decision"] == ("BLOCK" if x["id"] in {4, 6, 10} else "ALLOW") for x in r["runs"]["gateway"]["gateway_audit_decisions"]); assert "vanguard-wheel-" not in p.read_text(encoding="utf-8")'
+          python -c 'import json, pathlib, os; p=pathlib.Path("dist/native-vs-gateway-" + os.environ["RUNNER_OS"] + ".json"); r=json.loads(p.read_text(encoding="utf-8")); assert r["passed"] is True; assert r["schema"] == "provnai.mcpvanguard.native-vs-gateway.v1"; assert r["environment"]["python"].startswith("3.12."); assert r["package"]["version"] == "2.2.5"; assert r["package"]["wheel"]["version"] == "2.2.5"; assert len(r["runs"]["native"]["tool_inventory"]) == 16; assert r["runs"]["native"]["tool_call_count"] == 9; assert r["runs"]["gateway"]["blocked_before_upstream_call_ids"] == [4, 6, 10]; assert r["runs"]["gateway"]["observed_upstream_call_ids"] == [3, 5, 7, 8, 9, 11]; assert all(x["decision"] == ("BLOCK" if x["id"] in {4, 6, 10} else "ALLOW") for x in r["runs"]["gateway"]["gateway_audit_decisions"]); assert "vanguard-wheel-" not in p.read_text(encoding="utf-8")'
 
       - name: Build and validate the 2.2.5 source distribution
         if: runner.os == 'Linux' && github.event_name == 'pull_request' && startsWith(github.head_ref, 'codex/release-candidate-v2.2.5-')

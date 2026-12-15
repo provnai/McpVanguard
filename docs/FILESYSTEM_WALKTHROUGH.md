@@ -16,7 +16,7 @@ The public `mcp-vanguard==2.2.4` synthetic verifier (`python -m core.demo_verify
 it uses an in-memory upstream. It does not exercise this real-upstream filesystem walkthrough or
 replace its process-path evidence. See the [PyPI 2.2.4 package description](https://pypi.org/project/mcp-vanguard/2.2.4/).
 
-The supported walkthrough target is Windows, CPython 3.12.14, Node 24.22.1, npm 10.9.4,
+The supported walkthrough target is Windows, CPython 3.12, Node 24.22.1, npm 10.9.4,
 the default published McpVanguard 2.2.4 package (or an explicitly supplied 2.2.5
 candidate wheel), and the official `@modelcontextprotocol/server-filesystem@2.4.3`. The fixture
 rejects other operating systems and product or server versions instead of presenting them as
@@ -39,7 +39,7 @@ Windows fix through 2.4.0, fixed in 2.4.1. This checkout pins filesystem 2.4.3 f
 [upstream v2.8.0 release](https://github.com/modelcontextprotocol/servers/releases/tag/v2.8.0).
 This does not establish that the server is vulnerability-free.
 
-The runner requires CPython 3.12.14, Node 24.22.1 and npm 10.9.4. It selects an `npm-cli.js`
+The runner accepts CPython 3.12 and requires Node 24.22.1 and npm 10.9.4. The report records the exact Python patch version. It selects an `npm-cli.js`
 whose adjacent package metadata identifies npm 10.9.4, then checks the CLI's actual version
 inside the disposable directory. Node 24.22.1 bundles npm 11.19.1, so install or select npm
 10.9.4 and pass its CLI path with `-NpmCli`. The report includes hashes for the CLI and its
@@ -73,7 +73,7 @@ from McpVanguard before the request reaches the sole configured upstream path.
 
 - Windows (the walkthrough is validated on Windows 11).
 - PowerShell 5.1 or later.
-- CPython 3.12.14 and Node.js 24.22.1; pass the paths to their executables below.
+- CPython 3.12 and Node.js 24.22.1; pass the paths to their executables below.
 - An npm 10.9.4 `npm-cli.js` installation. If multiple npm versions are installed, pass the intended CLI path with `-NpmCli`.
 - Internet access to `pypi.org` and `registry.npmjs.org` so the wrapper can install the locked dependencies in temporary directories.
 
@@ -99,7 +99,7 @@ The validated shells are Windows PowerShell 5.1.26100.9818 (Desktop) and
 PowerShell 7.6.9 (Core). Other builds are not separately validated.
 The full report records the executing PowerShell version and edition.
 In either shell, set these paths to the actual CPython
-3.12.14 and Node 24.22.1 executables on the machine, then run:
+3.12 and Node 24.22.1 executables on the machine, then run:
 
 ```powershell
 $pythonExe = 'C:\Path\To\Python312\python.exe'
@@ -157,7 +157,7 @@ dependencies. Refresh those locks only after reviewing the new package versions
 and their security advisories.
 
 Historical maintainer observation on 2026-10-29, before the separate probe was added: the complete runner took 37.9 seconds on
-Windows 11 with CPython 3.12.14, Node 24.22.1 and npm 10.9.4 already installed.
+Windows 11 with CPython 3.12, Node 24.22.1 and npm 10.9.4 already installed.
 This included a fresh temporary environment, dependency installation and all three
 scenarios; it does not include provisioning Python or Node, and is not an independent
 or cross-machine timing result. Cold-run timing on another machine remains unknown.

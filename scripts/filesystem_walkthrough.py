@@ -24,7 +24,7 @@ import time
 base = pathlib.Path(__file__).parent
 node = shutil.which("node")
 entry = None
-EXPECTED_PYTHON_VERSION = "3.12.14"
+EXPECTED_PYTHON_PREFIX = "3.12."
 EXPECTED_NODE_VERSION = "v24.22.1"
 EXPECTED_FILESYSTEM_VERSION = "2.4.3"
 
@@ -144,9 +144,9 @@ def validate_environment():
         raise RuntimeError("This walkthrough is verified on Windows only")
     if platform.python_implementation() != "CPython":
         raise RuntimeError("This walkthrough is verified with CPython only")
-    if platform.python_version() != EXPECTED_PYTHON_VERSION:
+    if not platform.python_version().startswith(EXPECTED_PYTHON_PREFIX):
         raise RuntimeError(
-            f"This walkthrough is verified with Python {EXPECTED_PYTHON_VERSION}; "
+            "This walkthrough is verified with CPython 3.12; "
             f"found {platform.python_version()}"
         )
     if not node:
