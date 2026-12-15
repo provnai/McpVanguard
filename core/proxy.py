@@ -61,7 +61,7 @@ from core.protocol_compat import (
     normalize_stateless_result_response,
 )
 
-from core.auth import required_scope_for_tool
+from core.auth import parse_tool_scope_map, required_scope_for_tool, validate_scope_identifier
 from core.normalization import normalize_tool_name
 
 logger = logging.getLogger(__name__)
@@ -136,6 +136,11 @@ class ProxyConfig:
         self.mode: str = os.getenv("VANGUARD_MODE", "enforce").lower()
         # SSE auth key — also read by sse_server.py directly for early validation
         self.api_key: str = os.getenv("VANGUARD_API_KEY", "")
+        self.tool_scope_map: dict[str, str] = parse_tool_scope_map()
+        self.unmapped_tool_scope: str | None = validate_scope_identifier(
+            os.getenv("VANGUARD_UNMAPPED_TOOL_SCOPE"),
+            setting="VANGUARD_UNMAPPED_TOOL_SCOPE",
+        )
         # Off by default in production to avoid leaking rule internals.
         self.expose_block_reason: bool = os.getenv("VANGUARD_EXPOSE_BLOCK_REASON", "false").lower() == "true"
         # Maximum string length allowed in incoming tool calls (prevents memory exhaustion)
@@ -1558,7 +1563,11 @@ class VanguardProxy:
                 continue
             # 0. OAuth 2.1 Scope Enforcement (RFC 6750)
             if method == "tools/call" and tool_name:
-                required_scope = required_scope_for_tool(tool_name)
+                required_scope = required_scope_for_tool(
+                    tool_name,
+                    self.config.tool_scope_map,
+                    self.config.unmapped_tool_scope,
+                )
                 
                 if required_scope and self.principal:
                     granted_scopes = self.principal.attributes.get("token_scope", [])

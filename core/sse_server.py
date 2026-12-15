@@ -404,6 +404,9 @@ async def _check_auth(scope) -> tuple[bool, str, Optional[AuthPrincipal]]:
     principal_id = _resolve_principal_id(auth_type, credential, {})
     roles = ["authenticated"]
     attributes = {"client_ip": client_ip, "claims_verified": False}
+    api_key_scopes = cfg.get("API_KEY_SCOPES", [])
+    if api_key_scopes:
+        attributes["token_scope"] = list(api_key_scopes)
     claim_issues: list[str] = []
 
     principal = AuthPrincipal(

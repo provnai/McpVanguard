@@ -107,8 +107,29 @@ For public or non-loopback bindings such as `0.0.0.0`, treat transport authentic
 
 ```bash
 export VANGUARD_API_KEY="replace-with-a-long-random-secret"
+export VANGUARD_API_KEY_SCOPES="scope:io"
 vanguard sse --profile strict --host 0.0.0.0 --port 8080 --server "npx -y @modelcontextprotocol/server-filesystem@2.4.3 /var/data"
 ```
+
+`VANGUARD_API_KEY_SCOPES` is optional and comma-separated. It grants the same tool scopes to every caller who holds the shared API key; it does not create per-user identities or verified roles. The built-in `scope:io` category currently covers both read and write filesystem operations. Leave the variable unset to grant no tool scopes. API-key scopes cannot authorize the operator-only management plane, which still requires a verified bearer principal.
+
+### Tool scope mapping
+
+McpVanguard assigns conservative default scopes to common filesystem (`scope:io`), command (`scope:exec`), and outbound HTTP (`scope:net`) tool names, including the official filesystem server names and common namespaced forms such as `filesystem.read_text_file` and `fs__read_text_file`. This is a name-based default only; a tool name does not prove what the upstream implementation does.
+
+For domain-specific tools, set an explicit operator-owned map. JSON keys are normalized case-insensitively and version suffixes such as `_v2` are ignored:
+
+```bash
+export VANGUARD_TOOL_SCOPE_MAP_JSON='{"customer_lookup":"crm:read","update_customer":"crm:write"}'
+```
+
+An optional `VANGUARD_UNMAPPED_TOOL_SCOPE` assigns one shared required scope to tools that match neither the built-in names nor the configured map:
+
+```bash
+export VANGUARD_UNMAPPED_TOOL_SCOPE="tools:invoke"
+```
+
+Without that setting, unknown tool names remain unclassified for compatibility. Map security-sensitive custom tools explicitly; the gateway cannot infer arbitrary tool semantics from names alone. Malformed scope configuration prevents proxy setup rather than silently discarding the policy.
 
 ### Hosted Origin migration (unreleased source changes)
 

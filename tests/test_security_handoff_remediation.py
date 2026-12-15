@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 import yaml
 
-from core.auth import required_scope_for_tool
+from core.auth import parse_tool_scope_map, required_scope_for_tool
 from core import behavioral
 from core.cli import _split_server_command
 from core.fleet import FleetSyncWorker
@@ -237,6 +237,155 @@ def test_scope_resolution_canonicalizes_tool_case_and_version_aliases():
     assert required_scope_for_tool("read_file_v2") == "scope:io"
     assert required_scope_for_tool("HTTP_Request_JSON") == "scope:net"
     assert required_scope_for_tool(["read_file"]) is None
+
+
+def test_scope_resolution_covers_known_aliases_namespaces_and_custom_mappings():
+    assert required_scope_for_tool("read_text_file") == "scope:io"
+    assert required_scope_for_tool("filesystem.read_text_file") == "scope:io"
+    assert required_scope_for_tool("fs__read_multiple_files") == "scope:io"
+    assert required_scope_for_tool("run_command") == "scope:exec"
+    assert required_scope_for_tool("bash") == "scope:exec"
+    assert required_scope_for_tool("http_get") == "scope:net"
+
+    custom = parse_tool_scope_map('{"warehouse_lookup":"crm:read"}')
+    assert required_scope_for_tool("sales.warehouse_lookup_v2", custom) == "crm:read"
+    assert required_scope_for_tool("unclassified_tool", custom) is None
+
+
+def test_tool_scope_map_rejects_ambiguous_or_malformed_configuration():
+    with pytest.raises(ValueError, match="duplicate normalized"):
+        parse_tool_scope_map('{"lookup":"crm:read","Lookup_v2":"crm:write"}')
+    with pytest.raises(ValueError, match="JSON object"):
+        parse_tool_scope_map('["lookup"]')
+    with pytest.raises(ValueError, match="scope strings"):
+        parse_tool_scope_map('{"lookup":42}')
+
+
+def test_proxy_config_loads_custom_and_unmapped_tool_scopes(monkeypatch):
+    monkeypatch.setenv("VANGUARD_TOOL_SCOPE_MAP_JSON", '{"invoice_lookup":"billing:read"}')
+    monkeypatch.setenv("VANGUARD_UNMAPPED_TOOL_SCOPE", "tools:invoke")
+
+    config = ProxyConfig()
+
+    assert required_scope_for_tool("invoice_lookup", config.tool_scope_map, config.unmapped_tool_scope) == "billing:read"
+    assert required_scope_for_tool("custom_tool", config.tool_scope_map, config.unmapped_tool_scope) == "tools:invoke"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tool_name", "required_scope"),
+    [
+        ("read_text_file", "scope:io"),
+        ("filesystem.read_text_file", "scope:io"),
+        ("fs__read_multiple_files", "scope:io"),
+        ("run_command", "scope:exec"),
+        ("bash", "scope:exec"),
+        ("http_get", "scope:net"),
+    ],
+)
+async def test_scope_gate_blocks_known_aliases_before_forwarding(tool_name, required_scope):
+    config = ProxyConfig()
+    config.semantic_enabled = False
+    config.behavioral_enabled = False
+    principal = AuthPrincipal(
+        principal_id="bearer:verified-user",
+        auth_type="bearer",
+        attributes={"claims_verified": True, "token_scope": ["scope:unrelated"]},
+    )
+    proxy = VanguardProxy(server_command=["dummy"], config=config, principal=principal)
+    proxy._write_to_agent = AsyncMock()
+    proxy._write_to_server = AsyncMock()
+    proxy.agent_reader = MagicMock()
+    request = {
+        "jsonrpc": "2.0",
+        "id": "scope-alias",
+        "method": "tools/call",
+        "params": {"name": tool_name, "arguments": {}},
+    }
+    proxy.agent_reader.readline = AsyncMock(side_effect=[json.dumps(request).encode("utf-8") + b"\n", b""])
+
+    await proxy._pump_agent_to_server()
+
+    proxy._write_to_server.assert_not_awaited()
+    response = json.loads(proxy._write_to_agent.await_args.args[0])
+    assert response["id"] == "scope-alias"
+    assert response["error"]["data"]["rule"] == "VANGUARD-AUTH-SCOPE"
+    assert response["error"]["data"]["required_scope"] == required_scope
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tool_name", "scope_map", "unmapped_scope", "required_scope"),
+    [
+        ("crm_lookup", '{"crm_lookup":"crm:read"}', "", "crm:read"),
+        ("opaque_custom_tool", "{}", "tools:invoke", "tools:invoke"),
+    ],
+)
+async def test_scope_gate_applies_operator_custom_and_unmapped_policies(
+    monkeypatch, tool_name, scope_map, unmapped_scope, required_scope
+):
+    monkeypatch.setenv("VANGUARD_TOOL_SCOPE_MAP_JSON", scope_map)
+    monkeypatch.setenv("VANGUARD_UNMAPPED_TOOL_SCOPE", unmapped_scope)
+    config = ProxyConfig()
+    config.semantic_enabled = False
+    config.behavioral_enabled = False
+    proxy = VanguardProxy(
+        server_command=["dummy"],
+        config=config,
+        principal=AuthPrincipal(
+            principal_id="bearer:verified-user",
+            auth_type="bearer",
+            attributes={"claims_verified": True, "token_scope": ["scope:net"]},
+        ),
+    )
+    proxy._write_to_agent = AsyncMock()
+    proxy._write_to_server = AsyncMock()
+    proxy.agent_reader = MagicMock()
+    request = {
+        "jsonrpc": "2.0",
+        "id": "configured-scope",
+        "method": "tools/call",
+        "params": {"name": tool_name, "arguments": {}},
+    }
+    proxy.agent_reader.readline = AsyncMock(side_effect=[json.dumps(request).encode("utf-8") + b"\n", b""])
+
+    await proxy._pump_agent_to_server()
+
+    proxy._write_to_server.assert_not_awaited()
+    response = json.loads(proxy._write_to_agent.await_args.args[0])
+    assert response["error"]["data"]["rule"] == "VANGUARD-AUTH-SCOPE"
+    assert response["error"]["data"]["required_scope"] == required_scope
+
+
+@pytest.mark.asyncio
+async def test_configured_api_key_scope_allows_filesystem_alias_without_claims():
+    config = ProxyConfig()
+    config.semantic_enabled = False
+    config.behavioral_enabled = False
+    proxy = VanguardProxy(
+        server_command=["dummy"],
+        config=config,
+        principal=AuthPrincipal(
+            principal_id="api_key:shared",
+            auth_type="api_key",
+            attributes={"claims_verified": False, "token_scope": ["scope:io"]},
+        ),
+    )
+    proxy._write_to_agent = AsyncMock()
+    proxy._write_to_server = AsyncMock()
+    proxy.agent_reader = MagicMock()
+    request = {
+        "jsonrpc": "2.0",
+        "id": "api-key-scope",
+        "method": "tools/call",
+        "params": {"name": "read_text_file", "arguments": {}},
+    }
+    proxy.agent_reader.readline = AsyncMock(side_effect=[json.dumps(request).encode("utf-8") + b"\n", b""])
+
+    await proxy._pump_agent_to_server()
+
+    proxy._write_to_agent.assert_not_awaited()
+    proxy._write_to_server.assert_awaited_once()
 
 
 def test_block_remedy_points_to_documented_getting_started_route():
