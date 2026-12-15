@@ -21,8 +21,8 @@ CLI = Path(sys.executable).with_name("vanguard.exe" if os.name == "nt" else "van
 
 
 def check_inventory(tools, zones):
-    names = {z["tool"] for z in zones}
-    assert len(names) == len(zones) == 15
+    names = {z["tool"] for z in zones if z["tool"] != "read_resource"}
+    assert len(names) == 15 and len(zones) == 16
     assert {t["name"] for t in tools} == names | {"list_allowed_directories"}
     assert len(tools) == 16
     for tool in tools:
@@ -70,10 +70,23 @@ async def exercise(root, guarded):
         policy = root / "rules/safe_zones.yaml"
         assert yaml.safe_load(policy.read_text()) == []
         for zone in zones:
+            tool = zone["tool"]
+            if tool in {"copy_file", "move_file"}:
+                zone["allowed_prefixes"] = []
+                zone["allowed_prefixes_by_key"] = {
+                    "source": [str(src)],
+                    "destination": [str(out)],
+                }
+                continue
             folder = staging
-            if zone["tool"] in {"read_text_file", "read_multiple_files"}:
+            if tool in {
+                "read_text_file", "read_file", "read_media_file",
+                "read_multiple_files", "read_resource", "get_file_info",
+                "list_directory", "list_directory_with_sizes",
+                "directory_tree", "search_files",
+            }:
                 folder = src
-            if zone["tool"] == "append_file":
+            if tool == "append_file":
                 folder = out
             zone["allowed_prefixes"] = [str(folder)]
         policy.write_text(json.dumps(zones), encoding="utf-8")

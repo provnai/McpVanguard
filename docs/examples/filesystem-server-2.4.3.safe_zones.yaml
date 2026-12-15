@@ -1,49 +1,76 @@
 # Example for @modelcontextprotocol/server-filesystem 2.4.3.
 # Replace these roots with the exact directories passed to the upstream server.
-# Safe Zones inspect routed tool arguments; they do not confine the server process.
+# Safe Zones inspect routed arguments; they do not confine the server process.
+# Namespaced names such as fs__read_text_file and filesystem.read_file use
+# the exact tool zone when present, then the documented alias fallback.
 
 - tool: read_text_file
   allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
   recursive: true
+
 - tool: read_file # Deprecated upstream alias of read_text_file.
   allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  max_entropy: 7.0
   recursive: true
+
 - tool: read_media_file
   allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
   recursive: true
+
 - tool: read_multiple_files
   allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
   recursive: true
+
+- tool: read_resource
+  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  recursive: true
+
 - tool: write_file
-  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  allowed_prefixes: ["/workspace/output", 'C:\mcp-workspace\output']
   recursive: true
+
 - tool: append_file
-  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  allowed_prefixes: ["/workspace/output", 'C:\mcp-workspace\output']
   recursive: true
+
 - tool: edit_file
-  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  allowed_prefixes: ["/workspace/output", 'C:\mcp-workspace\output']
   recursive: true
+
 - tool: create_directory
-  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  allowed_prefixes: ["/workspace/output", 'C:\mcp-workspace\output']
   recursive: true
+
 - tool: list_directory
   allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
   recursive: true
+
 - tool: list_directory_with_sizes
   allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
   recursive: true
+
 - tool: directory_tree
   allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
   recursive: true
+
 - tool: search_files
   allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
   recursive: true
+
 - tool: get_file_info
   allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
   recursive: true
+
 - tool: move_file
-  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  allowed_prefixes: []
+  allowed_prefixes_by_key:
+    source: ["/workspace", 'C:\mcp-workspace']
+    destination: ["/workspace/output", 'C:\mcp-workspace\output']
   recursive: true
+
 - tool: copy_file
-  allowed_prefixes: ["/workspace", 'C:\mcp-workspace']
+  allowed_prefixes: []
+  allowed_prefixes_by_key:
+    source: ["/workspace", 'C:\mcp-workspace']
+    destination: ["/workspace/output", 'C:\mcp-workspace\output']
   recursive: true

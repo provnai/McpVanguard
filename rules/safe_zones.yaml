@@ -1,22 +1,52 @@
-# rules/safe_zones.yaml
-# Precise "Safe Zones" for filesystem-related tools.
-# Any call to these tools with arguments outside these prefixes will be BLOCKED.
+# Safe Zones for common filesystem tools. Replace these example roots with
+# the exact directories passed to the upstream filesystem server.
+# These checks inspect requests; they do not isolate the server process.
 
-- tool: "read_file"
+- tool: read_file
   allowed_prefixes:
-    - "/workspace"
-    - "C:\\mcp-workspace"
+    - /workspace
+    - 'C:\mcp-workspace'
   max_entropy: 7.0
   recursive: true
 
-- tool: "write_file"
+- tool: read_resource
   allowed_prefixes:
-    - "/workspace/output"
-    - "C:\\mcp-workspace\\output"
+    - /workspace
+    - 'C:\mcp-workspace'
   recursive: true
 
-- tool: "list_directory"
+- tool: write_file
   allowed_prefixes:
-    - "/workspace"
-    - "C:\\mcp-workspace"
-  recursive: false
+    - /workspace/output
+    - 'C:\mcp-workspace\output'
+  recursive: true
+
+- tool: list_directory
+  allowed_prefixes:
+    - /workspace
+    - 'C:\mcp-workspace'
+  recursive: true
+
+# copy_file and move_file must read from the workspace but write only to output.
+# Empty tool-wide roots fail closed; explicit per-argument roots are required.
+- tool: copy_file
+  allowed_prefixes: []
+  allowed_prefixes_by_key:
+    source:
+      - /workspace
+      - 'C:\mcp-workspace'
+    destination:
+      - /workspace/output
+      - 'C:\mcp-workspace\output'
+  recursive: true
+
+- tool: move_file
+  allowed_prefixes: []
+  allowed_prefixes_by_key:
+    source:
+      - /workspace
+      - 'C:\mcp-workspace'
+    destination:
+      - /workspace/output
+      - 'C:\mcp-workspace\output'
+  recursive: true

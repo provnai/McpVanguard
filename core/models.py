@@ -88,6 +88,11 @@ class SafeZone(BaseModel):
     """Definition of a restricted 'jail' for a specific tool."""
     tool: str
     allowed_prefixes: list[str]
+    # Optional argument-specific roots, used when one call carries paths with
+    # different authority (for example move/copy source versus destination).
+    # An explicitly empty list denies that field; it must not inherit the
+    # permissive empty-prefix behavior of check_path_jail.
+    allowed_prefixes_by_key: dict[str, list[str]] = Field(default_factory=dict)
     max_entropy: Optional[float] = None
     recursive: bool = True
 
