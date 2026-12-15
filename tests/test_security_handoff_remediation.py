@@ -1227,6 +1227,11 @@ def test_outer_inspection_watchdog_tracks_semantic_budget(configured_timeout, ex
     config.semantic_enabled = False
     assert proxy._inspection_timeout_secs() == 5.0
 
+    proxy._semantic_forced = True
+    with patch("core.proxy.semantic._get_settings") as get_settings:
+        get_settings.return_value.timeout = 20.0
+        assert proxy._inspection_timeout_secs() == 22.0
+
 
 @pytest.mark.asyncio
 async def test_outer_inspection_timeout_is_not_swallowed_by_semantic_task():
@@ -1391,7 +1396,7 @@ async def test_balanced_degraded_timeout_blocks_then_recovers_same_session():
     real_wait_for = asyncio.wait_for
 
     async def short_outer_timeout(awaitable, timeout=None):
-        if timeout == 5.0:
+        if timeout is not None and timeout >= 5.0:
             timeout = 0.1
         return await real_wait_for(awaitable, timeout)
 
