@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [2.2.5] - Unreleased candidate
+## [2.2.5] - 2026-12-15 (Security and usability hardening)
 
 ### Changed
 - Raise the default cumulative BEH-004 response budget from 10 KiB to 64 KiB so normal MCP tool inventories fit the documented evaluation profile. Keep the limit bounded and operator-configurable; the filesystem wheel check clears inherited overrides and exercises this default.
