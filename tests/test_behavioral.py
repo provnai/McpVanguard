@@ -13,6 +13,12 @@ def clean_behavioral_state():
     yield
     behavioral._states.clear()
 
+
+def test_response_budget_uses_64_kib_default_and_honors_override():
+    assert behavioral._response_budget_limit({}) == 64 * 1024
+    assert behavioral._response_budget_limit({"VANGUARD_BEH_PAYLOAD_LIMIT": "1234"}) == 1234
+
+
 @pytest.mark.asyncio
 async def test_data_scraping_detection():
     session_id = "test-session-1"

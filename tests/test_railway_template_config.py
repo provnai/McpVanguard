@@ -30,6 +30,24 @@ def test_railway_templates_keep_semantic_scoring_opt_in():
     assert BALANCED.semantic_enabled is False
 
 
+def test_railway_template_and_acceptance_run_use_the_64_kib_default():
+    app = json.loads((ROOT / "app.json").read_text(encoding="utf-8"))
+    budget = app["env"]["VANGUARD_BEH_PAYLOAD_LIMIT"]
+    assert budget["required"] is False
+    assert budget["value"] == "65536"
+    assert "cumulative response bytes" in budget["description"]
+
+    guide = (ROOT / "docs" / "railway-deployment-guide.md").read_text(
+        encoding="utf-8"
+    )
+    assert "| `VANGUARD_BEH_PAYLOAD_LIMIT` | `65536` (64 KiB) |" in guide
+    acceptance_script = (ROOT / "scripts" / "check_filesystem_wheel.py").read_text(
+        encoding="utf-8"
+    )
+    assert 'env.pop("VANGUARD_BEH_PAYLOAD_LIMIT", None)' in acceptance_script
+    assert 'env.update(VANGUARD_MODE="enforce", PYTHONUTF8="1")' in acceptance_script
+
+
 def test_railway_image_smokes_the_required_re2_runtime():
     setup = NIXPACKS["phases"]["setup"]
     assert "re2" in setup["nixPkgs"]

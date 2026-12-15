@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.2.5] - Unreleased candidate
 
+### Changed
+- Raise the default cumulative BEH-004 response budget from 10 KiB to 64 KiB so normal MCP tool inventories fit the documented evaluation profile. Keep the limit bounded and operator-configurable; the filesystem wheel check clears inherited overrides and exercises this default.
+
 ### Security
 - Canonicalize missing Windows Safe Zone targets through the nearest existing handle so short-name roots do not cause false denials; fail closed when an existing path cannot be canonicalized.
 - Honor the configured semantic-inspection time budget across the proxy timeout and retry path; report backend failures as fail-closed inspection errors without assigning an invented risk score.

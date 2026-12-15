@@ -11,7 +11,7 @@ Detectors:
     BEH-001  Data scraping:       >50 read_file calls in 10s → BLOCK
     BEH-002  Dir enumeration:     >20 list_dir calls in 5s   → WARN
     BEH-003  Priv esc sequence:   write after sensitive read  → BLOCK
-    BEH-004  Response budget:     >10KB cumulative per session/server → BLOCK
+    BEH-004  Response budget:     >configured cumulative per session/server (64 KiB default) → BLOCK
     BEH-005  Tool flood:          >200 any-tool calls in 60s  → BLOCK
 """
 
@@ -26,7 +26,7 @@ import uuid
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import Deque, Optional, Any
+from typing import Deque, Optional, Any, Mapping
 from core.risk import RiskEngine
 
 from core.models import InspectionResult, RuleMatch
@@ -42,7 +42,16 @@ MAX_READ_FILE_PER_10S = int(os.getenv("VANGUARD_BEH_READ_LIMIT", "50"))
 MAX_LIST_DIR_PER_5S = int(os.getenv("VANGUARD_BEH_LIST_LIMIT", "20"))
 MAX_NETWORK_REQUEST_PER_10S = int(os.getenv("VANGUARD_BEH_NETWORK_LIMIT", "30"))
 MAX_ANY_TOOL_PER_60S = int(os.getenv("VANGUARD_BEH_FLOOD_LIMIT", "200"))
-MAX_RESPONSE_BYTES = int(os.getenv("VANGUARD_BEH_PAYLOAD_LIMIT", str(10 * 1024)))
+DEFAULT_MAX_RESPONSE_BYTES = 64 * 1024
+
+
+def _response_budget_limit(environ: Mapping[str, str] | None = None) -> int:
+    """Return the configured BEH-004 limit, defaulting to 64 KiB."""
+    values = os.environ if environ is None else environ
+    return int(values.get("VANGUARD_BEH_PAYLOAD_LIMIT", str(DEFAULT_MAX_RESPONSE_BYTES)))
+
+
+MAX_RESPONSE_BYTES = _response_budget_limit()
 VANGUARD_STRICT_REDIS = os.getenv("VANGUARD_STRICT_REDIS", "false").lower() == "true"
 VANGUARD_BLOCK_ENUMERATION = os.getenv("VANGUARD_BLOCK_ENUMERATION", "false").lower() == "true"
 
