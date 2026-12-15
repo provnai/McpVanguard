@@ -77,6 +77,15 @@ def test_sensitive_path_policy_normalizes_and_covers_credential_stores(monkeypat
         assert not result.allowed, path
         assert result.rule_matches[0].rule_id == expected_rule, path
 
+    legacy_ssh_path = engine.check({
+        "jsonrpc": "2.0",
+        "id": 16,
+        "method": "tools/call",
+        "params": {"name": "read_file", "arguments": {"path": "/home/user/.ssh/id_rsa"}},
+    })
+    assert not legacy_ssh_path.allowed
+    assert legacy_ssh_path.rule_matches[0].rule_id == "FS-002"
+
     top_level_path = engine.check({
         "jsonrpc": "2.0",
         "id": 12,
