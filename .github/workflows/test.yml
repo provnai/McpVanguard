@@ -42,6 +42,9 @@ jobs:
           wheels=(dist/*.whl)
           test "${#wheels[@]}" -eq 1
           python scripts/check_filesystem_wheel.py --report "dist/native-vs-gateway-${RUNNER_OS}.json" --wheel "${wheels[0]}"
+          taxonomy_workspace="$(mktemp -d)"
+          cd "$taxonomy_workspace"
+          vanguard taxonomy-coverage
 
       - name: Validate native-versus-gateway candidate evidence
         if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'codex/release-candidate-v2.2.5-')
