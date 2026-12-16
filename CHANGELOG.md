@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation and release checks
+- Keep the quick smoke-check install versionless and identify the Windows walkthrough as a version-pinned release-acceptance fixture.
+- Add a CI gate that checks release tags, package metadata, the latest changelog entry, and the current install paths together.
+
 ### Fixed
 - Make `vanguard taxonomy-coverage` load the bundled MCP-38 map when the source-tree path is absent, so the command works after installing the wheel.
 

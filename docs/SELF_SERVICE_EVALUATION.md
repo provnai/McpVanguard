@@ -1,6 +1,32 @@
 # Try McpVanguard without customer data
 
-## Primary: compare native filesystem permissions with gateway policy
+## Start here: synthetic package smoke check
+
+Install the current PyPI release in a fresh Python 3.11+ virtual environment, outside the McpVanguard source checkout. The `pip show` command records the exact package version you tried.
+
+Windows PowerShell:
+
+~~~powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install mcp-vanguard
+python -m pip show mcp-vanguard
+python -m core.demo_verify
+~~~
+
+macOS or Linux:
+
+~~~bash
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install mcp-vanguard
+python -m pip show mcp-vanguard
+python -m core.demo_verify
+~~~
+
+This credential-free smoke check makes one benign call and two canned policy-blocked calls against an in-memory upstream. It performs no real filesystem operation, outbound network request, or connection to an MCP client or external server. It is a quick package check, not independent validation or proof of general protection. For process-path evidence with a local synthetic filesystem fixture, continue with the optional comparison below.
+
+## Optional deeper evaluation: native versus gateway filesystem comparison
 
 This source-checkout demonstration runs the official
 @modelcontextprotocol/server-filesystem 2.4.3 against generated files. It
@@ -73,21 +99,9 @@ request-level checks; they do not provide OS isolation, resolve filesystem
 races, or control network egress. Read
 [the detailed Safe Zones limits](SAFE_ZONES.md) before adapting the policy.
 
-## Secondary: quick synthetic smoke check
+## Synthetic smoke-check scope
 
-The currently published package is 2.2.4. In a separate virtual environment,
-run the credential-free, in-memory check:
-
-~~~bash
-python -m pip install mcp-vanguard==2.2.4
-python -m core.demo_verify
-~~~
-
-It checks one benign virtual read and two canned policy-blocked requests.
-The URL response is fixed; no network request or real filesystem operation is
-made. It does not exercise an external MCP server or replace the primary
-comparison above. This source checkout may contain the unpublished 2.2.5 release candidate;
-2.2.5 is not available from PyPI yet.
+The smoke-check instructions are at the top of this guide. Keep the package version from `pip show` with any result you share; this in-memory run is separate from the optional native-versus-gateway filesystem comparison.
 
 ## Other local diagnostics
 
