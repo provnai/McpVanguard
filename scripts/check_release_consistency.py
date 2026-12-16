@@ -61,6 +61,8 @@ def main() -> None:
 
     for relative in ("README.md", "docs/SELF_SERVICE_EVALUATION.md"):
         content = (ROOT / relative).read_text(encoding="utf-8")
+        if "Set-Location mcpvanguard-smoke" not in content or "cd mcpvanguard-smoke" not in content:
+            fail(f"{relative} must show how to enter an isolated smoke-check directory")
         if "python -m pip install mcp-vanguard" not in content:
             fail(f"{relative} must show the versionless current-package install command")
         if re.search(r"python -m pip install mcp-vanguard==", content):

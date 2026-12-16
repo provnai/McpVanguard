@@ -25,6 +25,8 @@ For a quick first look, use a fresh Python 3.11+ virtual environment and run the
 Windows PowerShell:
 
 ```powershell
+New-Item -ItemType Directory -Force mcpvanguard-smoke | Out-Null
+Set-Location mcpvanguard-smoke
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install mcp-vanguard
@@ -35,6 +37,8 @@ python -m core.demo_verify
 macOS or Linux:
 
 ```bash
+mkdir -p mcpvanguard-smoke
+cd mcpvanguard-smoke
 python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install mcp-vanguard
