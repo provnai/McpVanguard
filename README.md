@@ -26,15 +26,16 @@ Existing MCP servers do not need to be rewritten.
 
 ## Start here: synthetic smoke check
 
-For a quick first look, use a fresh Python 3.11+ virtual environment and run the commands outside a McpVanguard source checkout. The install follows the current PyPI release; `pip show` records exactly which version you tried.
+For a quick first look, use a fresh Python 3.11+ virtual environment and run the commands outside a McpVanguard source checkout. The install follows the current PyPI release; `pip show` records exactly which version you tried. After activating it, check that `python --version` reports 3.11 or newer.
 
 Windows PowerShell:
 
 ```powershell
 New-Item -ItemType Directory -Force mcpvanguard-smoke | Out-Null
 Set-Location mcpvanguard-smoke
-py -3.11 -m venv .venv
+py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+python --version
 python -m pip install mcp-vanguard
 python -m pip show mcp-vanguard
 python -m core.demo_verify
@@ -45,8 +46,9 @@ macOS or Linux:
 ```bash
 mkdir -p mcpvanguard-smoke
 cd mcpvanguard-smoke
-python3.11 -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
+python --version
 python -m pip install mcp-vanguard
 python -m pip show mcp-vanguard
 python -m core.demo_verify
@@ -66,7 +68,7 @@ It observes the separate upstream process path, checks gateway audit decisions,
 and verifies the resulting fixture files. It writes no customer or personal data.
 
 Requirements: Python 3.12, Node.js 24, Git, and internet access to install the
-Python and npm dependencies. From a fresh clone:
+Python and npm dependencies. Check that `python --version` reports 3.12 or newer. From a fresh clone:
 
 ~~~bash
 git clone https://github.com/provnai/McpVanguard.git
@@ -78,6 +80,7 @@ On Windows PowerShell, activate, install, and run:
 
 ~~~powershell
 .\.venv\Scripts\Activate.ps1
+python --version
 python -m pip install .
 npm ci --prefix scripts/filesystem-evaluation --ignore-scripts --no-audit --no-fund
 python scripts/check_filesystem_wheel.py --report comparison.json
@@ -87,6 +90,7 @@ On Linux, use:
 
 ~~~bash
 source .venv/bin/activate
+python --version
 python -m pip install .
 npm ci --prefix scripts/filesystem-evaluation --ignore-scripts --no-audit --no-fund
 python scripts/check_filesystem_wheel.py --report comparison.json
@@ -140,7 +144,7 @@ The optional [Windows filesystem release-acceptance walkthrough](docs/FILESYSTEM
 
 This path installs the source checkout and starts a local stdio gateway around a disposable filesystem fixture. Use the synthetic smoke check above for a package-only check, or the native-versus-gateway comparison for an observed generated-file run.
 
-Requirements: Git, Python 3.11+, Node.js 24, and internet access to install the Python and npm packages.
+Requirements: Git, Python 3.11+, Node.js 24, and internet access to install the Python and npm packages. On Windows, `py -3` selects an installed Python 3 runtime; on macOS/Linux, `python3` uses the interpreter on your PATH. Confirm `python --version` reports 3.11 or newer after activation.
 
 If you completed the comparison above, return to that repository root and activate its `.venv`. Otherwise, create a checkout and virtual environment from a fresh clone.
 
@@ -149,8 +153,9 @@ Windows PowerShell:
 ~~~powershell
 git clone https://github.com/provnai/McpVanguard.git
 cd McpVanguard
-py -3.11 -m venv .venv
+py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+python --version
 ~~~
 
 macOS or Linux:
@@ -158,8 +163,9 @@ macOS or Linux:
 ~~~bash
 git clone https://github.com/provnai/McpVanguard.git
 cd McpVanguard
-python3.11 -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
+python --version
 ~~~
 
 With the virtual environment active at the repository root, install the checkout and create a separate disposable workspace:
