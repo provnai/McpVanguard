@@ -184,11 +184,11 @@ vanguard init
 vanguard info
 ~~~
 
-`vanguard init` installs the signed vendor rule bundle, creates an empty operator-owned `safe_zones.yaml`, and writes an `.env` template if one does not already exist. If setup is interrupted, rerun it with the same build. Matching vendor files, valid operator zones and an existing `.env` are preserved. If files conflict, inspect them and initialize a separate fresh workspace. Do not delete operator policy or disable signature verification.
+Because these commands run from `trial`, `vanguard init` installs the signed vendor rule bundle under `trial/rules/`, creates `trial/rules/safe_zones.yaml`, and writes the `.env` template to `trial/.env` if one does not already exist. If setup is interrupted, rerun it with the same build. Matching vendor files, valid operator zones and an existing `.env` are preserved. If files conflict, inspect them and initialize a separate fresh workspace. Do not delete operator policy or disable signature verification.
 
 The start command below demonstrates gateway launch around a disposable upstream; it does not demonstrate a policy block.
 
-Add the actual upstream tool names and permitted roots to `safe_zones.yaml` before relying on path checks. Safe Zones inspect request arguments and do not confine the upstream process. For a custom rules directory, pass the same absolute `--rules-dir` to `init`, `info` and `start`, or export `VANGUARD_RULES_DIR`, then confirm the printed directory and Safe Zone count. The generated `.env` is a template and may not be loaded by the installed CLI. Audit mode may forward calls. Review the [filesystem profile](docs/SAFE_ZONES.md#official-filesystem-server-example) and set `VANGUARD_MODE=enforce` explicitly for a disposable enforcement trial.
+From within `trial`, edit `rules/safe_zones.yaml` with the actual upstream tool names and permitted roots before relying on path checks. Safe Zones inspect request arguments and do not confine the upstream process. For a custom rules directory, pass the same absolute `--rules-dir` to `init`, `info` and `start`, or export `VANGUARD_RULES_DIR`, then confirm the printed directory and Safe Zone count. The generated `.env` is a template and may not be loaded by the installed CLI. Audit mode may forward calls. Review the [filesystem profile](docs/SAFE_ZONES.md#official-filesystem-server-example) and set `VANGUARD_MODE=enforce` explicitly for a disposable enforcement trial.
 
 Optional deployment extras for published installations:
 
