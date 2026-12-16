@@ -184,7 +184,7 @@ vanguard init
 vanguard info
 ~~~
 
-Because these commands run from `trial`, `vanguard init` installs the signed vendor rule bundle under `trial/rules/`, creates `trial/rules/safe_zones.yaml`, and writes the `.env` template to `trial/.env` if one does not already exist. If setup is interrupted, rerun it with the same build. Matching vendor files, valid operator zones and an existing `.env` are preserved. If files conflict, inspect them and initialize a separate fresh workspace. Do not delete operator policy or disable signature verification.
+With `VANGUARD_RULES_DIR` unset, these commands run from `trial`, so `vanguard init` installs the signed vendor rule bundle under `trial/rules/`, creates `trial/rules/safe_zones.yaml`, and writes the `.env` template to `trial/.env` if one does not already exist. If `VANGUARD_RULES_DIR` is set, the rule files go to that configured directory instead. If setup is interrupted, rerun it with the same build. Matching vendor files, valid operator zones and an existing `.env` are preserved. If files conflict, inspect them and initialize a separate fresh workspace. Do not delete operator policy or disable signature verification.
 
 The start command below demonstrates gateway launch around a disposable upstream; it does not demonstrate a policy block.
 
