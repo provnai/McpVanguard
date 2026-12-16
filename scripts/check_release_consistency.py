@@ -69,6 +69,10 @@ def main() -> None:
             fail(f"{relative} must not pin its current-package install example")
         if "python -m core.demo_verify" not in content:
             fail(f"{relative} must show the synthetic smoke-check command")
+        if "py -3 -m venv .venv" not in content or "python3 -m venv .venv" not in content:
+            fail(f"{relative} must use the generic Python 3 launchers")
+        if "python --version" not in content or "reports 3.11 or newer" not in content:
+            fail(f"{relative} must document the Python 3.11+ version check")
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     if "https://github.com/provnai/McpVanguard/releases/latest" not in readme:
