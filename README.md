@@ -121,7 +121,7 @@ McpVanguard is for developers and platform teams who want explicit policy enforc
 
 ### Windows filesystem release-acceptance kit (source only)
 
-The separate Windows walkthrough is a versioned, source-only release-acceptance fixture with fixed dependency pins and explicit evidence limits. It is not the fastest first-run path. Use the cross-platform generated-file comparison above for the current source checkout, and the synthetic smoke check for the current PyPI package. The walkthrough records its exact package and server versions in its guide and report.
+The optional [Windows filesystem release-acceptance walkthrough](docs/FILESYSTEM_WALKTHROUGH.md) is a source-only candidate with fixed dependency pins and explicit evidence limits. It is not the quickest first-run path: its default comparison uses a hash-pinned McpVanguard 2.2.4 baseline, and its guide explains the optional 2.2.5 wheel override for the published Windows correction. Use the synthetic package smoke check or the cross-platform generated-file comparison above for the current evaluation paths.
 
 ## Use Cases
 
