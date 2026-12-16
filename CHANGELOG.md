@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Make `vanguard taxonomy-coverage` load the bundled MCP-38 map when the source-tree path is absent, so the command works after installing the wheel.
+
 ## [2.2.5] - 2026-12-15 (Security and usability hardening)
 
 ### Changed
