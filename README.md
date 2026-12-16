@@ -18,17 +18,24 @@ Existing MCP servers do not need to be rewritten.
 
 [Latest McpVanguard release](https://github.com/provnai/McpVanguard/releases/latest) · [Install from PyPI](https://pypi.org/project/mcp-vanguard/)
 
+## Choose a path
+
+- **Check the published package:** run the [synthetic smoke check](#start-here-synthetic-smoke-check). It checks the install and bundled demo; it does not connect an MCP client.
+- **Compare routed filesystem behavior:** run the [native-versus-gateway comparison](#try-the-native-versus-gateway-comparison), which uses generated files and a separate probe to observe the upstream process path.
+- **Configure a local gateway:** use [the local gateway quickstart](#configure-and-run-a-local-gateway) with an upstream and rules you control.
+
 ## Start here: synthetic smoke check
 
-For a quick first look, use a fresh Python 3.11+ virtual environment and run the commands outside a McpVanguard source checkout. The install follows the current PyPI release; `pip show` records exactly which version you tried.
+For a quick first look, use a fresh Python 3.11+ virtual environment and run the commands outside a McpVanguard source checkout. The install follows the current PyPI release; `pip show` records exactly which version you tried. After activating it, check that `python --version` reports 3.11 or newer.
 
 Windows PowerShell:
 
 ```powershell
 New-Item -ItemType Directory -Force mcpvanguard-smoke | Out-Null
 Set-Location mcpvanguard-smoke
-py -3.11 -m venv .venv
+py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+python --version
 python -m pip install mcp-vanguard
 python -m pip show mcp-vanguard
 python -m core.demo_verify
@@ -39,8 +46,9 @@ macOS or Linux:
 ```bash
 mkdir -p mcpvanguard-smoke
 cd mcpvanguard-smoke
-python3.11 -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
+python --version
 python -m pip install mcp-vanguard
 python -m pip show mcp-vanguard
 python -m core.demo_verify
@@ -60,7 +68,7 @@ It observes the separate upstream process path, checks gateway audit decisions,
 and verifies the resulting fixture files. It writes no customer or personal data.
 
 Requirements: Python 3.12, Node.js 24, Git, and internet access to install the
-Python and npm dependencies. From a fresh clone:
+Python and npm dependencies. Check that `python --version` reports 3.12 or newer. From a fresh clone:
 
 ~~~bash
 git clone https://github.com/provnai/McpVanguard.git
@@ -72,6 +80,7 @@ On Windows PowerShell, activate, install, and run:
 
 ~~~powershell
 .\.venv\Scripts\Activate.ps1
+python --version
 python -m pip install .
 npm ci --prefix scripts/filesystem-evaluation --ignore-scripts --no-audit --no-fund
 python scripts/check_filesystem_wheel.py --report comparison.json
@@ -81,6 +90,7 @@ On Linux, use:
 
 ~~~bash
 source .venv/bin/activate
+python --version
 python -m pip install .
 npm ci --prefix scripts/filesystem-evaluation --ignore-scripts --no-audit --no-fund
 python scripts/check_filesystem_wheel.py --report comparison.json
@@ -130,39 +140,55 @@ The optional [Windows filesystem release-acceptance walkthrough](docs/FILESYSTEM
 - compare raw versus guarded behavior for risky tool workflows
 - add policy enforcement to high-risk file, shell, and network-access tools
 
-## Quickstart
+## Configure and run a local gateway
 
-Use this flow to try the source checkout in a fresh virtual environment. It
-installs the code from this checkout; to install the latest published package,
-use `python -m pip install mcp-vanguard` in a clean environment instead. Run
-the following from the repository root with the environment activated.
+This path installs the source checkout and starts a local stdio gateway around a disposable filesystem fixture. Use the synthetic smoke check above for a package-only check, or the native-versus-gateway comparison for an observed generated-file run.
 
-```bash
+Requirements: Git, Python 3.11+, Node.js 24, and internet access to install the Python and npm packages. On Windows, `py -3` selects an installed Python 3 runtime; on macOS/Linux, `python3` uses the interpreter on your PATH. Confirm `python --version` reports 3.11 or newer after activation.
+
+If you completed the comparison above, return to that repository root and activate its `.venv`. Otherwise, create a checkout and virtual environment from a fresh clone.
+
+Windows PowerShell:
+
+~~~powershell
+git clone https://github.com/provnai/McpVanguard.git
+cd McpVanguard
+py -3 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python --version
+~~~
+
+macOS or Linux:
+
+~~~bash
+git clone https://github.com/provnai/McpVanguard.git
+cd McpVanguard
+python3 -m venv .venv
+source .venv/bin/activate
+python --version
+~~~
+
+With the virtual environment active at the repository root, install the checkout and create a separate disposable workspace:
+
+~~~bash
 python -m pip install .
 mkdir trial
 cd trial
-```
+mkdir fixture
+~~~
 
-Initialize a local rules workspace and verify its bundled rules:
+Initialize and verify the local rules workspace:
 
-```bash
+~~~bash
 vanguard init
 vanguard info
-```
+~~~
 
-`vanguard init` installs the signed vendor rule bundle. If setup is interrupted, rerun it with the same build. Matching vendor files, valid operator zones and an existing `.env` are preserved.
-If files conflict, inspect them and initialize a separate fresh workspace.
-Do not delete operator policy or disable signature verification.
+With `VANGUARD_RULES_DIR` unset, these commands run from `trial`, so `vanguard init` installs the signed vendor rule bundle under `trial/rules/`, creates `trial/rules/safe_zones.yaml`, and writes the `.env` template to `trial/.env` if one does not already exist. If `VANGUARD_RULES_DIR` is set, the rule files go to that configured directory instead. If setup is interrupted, rerun it with the same build. Matching vendor files, valid operator zones and an existing `.env` are preserved. If files conflict, inspect them and initialize a separate fresh workspace. Do not delete operator policy or disable signature verification.
 
-`safe_zones.yaml` starts empty; add the actual upstream tool names and permitted
-workspace roots before relying on path checks. Safe Zones inspect configured
-request arguments and do not confine the upstream process.
-Treat the generated .env as a template. An installed CLI may not load it from
-the working directory. For a custom folder, pass the same absolute
-`--rules-dir` to `init`, `info` and `start`, or export `VANGUARD_RULES_DIR`.
-Confirm the printed directory and Safe Zone count. Audit mode may forward
-restricted calls. Review the [filesystem profile](docs/SAFE_ZONES.md#official-filesystem-server-example)
-and explicitly set `VANGUARD_MODE=enforce` for a disposable enforcement trial.
+The start command below demonstrates gateway launch around a disposable upstream; it does not demonstrate a policy block.
+
+From within `trial`, edit `rules/safe_zones.yaml` with the actual upstream tool names and permitted roots before relying on path checks. Safe Zones inspect request arguments and do not confine the upstream process. For a custom rules directory, pass the same absolute `--rules-dir` to `init`, `info` and `start`, or export `VANGUARD_RULES_DIR`, then confirm the printed directory and Safe Zone count. The generated `.env` is a template and may not be loaded by the installed CLI. Audit mode may forward calls. Review the [filesystem profile](docs/SAFE_ZONES.md#official-filesystem-server-example) and set `VANGUARD_MODE=enforce` explicitly for a disposable enforcement trial.
 
 Optional deployment extras for published installations:
 
@@ -177,9 +203,9 @@ pip install "mcp-vanguard[re2]"
 pip install "mcp-vanguard[full]"
 ```
 
-Wrap a local stdio MCP server with Node 24. Create a disposable `fixture`
-directory first. Keep rules, logs and credentials outside it. See the
-[profile and session budget](docs/SAFE_ZONES.md#official-filesystem-server-example)
+The following command wraps a local stdio MCP server with Node 24. It uses the
+disposable `fixture` created above; keep rules, logs and credentials outside it.
+See the [profile and session budget](docs/SAFE_ZONES.md#official-filesystem-server-example)
 before discovery.
 
 ```bash
@@ -216,23 +242,15 @@ Deploy on Railway:
 
 Need a complete deployment walkthrough? See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [docs/railway-deployment-guide.md](docs/railway-deployment-guide.md), and [docs/ANTHROPIC_MCP_TUNNELS.md](docs/ANTHROPIC_MCP_TUNNELS.md).
 
-## Getting Started
+## Additional local tools
 
-Bootstrap a local workspace:
+After initializing the workspace, these optional commands can update Claude Desktop, open the local dashboard, or run compliance checks:
 
-```bash
-# 1. Initialize safe zones and .env template
-vanguard init
-
-# 2. Optionally update Claude Desktop server entries
+~~~bash
 vanguard configure-claude
-
-# 3. Launch the local security dashboard
 vanguard ui --port 4040
-
-# 4. Run compliance and readiness checks
 vanguard audit-compliance
-```
+~~~
 
 ## How It Works
 
