@@ -72,7 +72,7 @@ if ($McpVanguardWheel) {
         throw 'McpVanguardWheel must be an existing .whl file'
     }
     if ($McpVanguardWheelVersion -ne '2.2.5') {
-        throw 'This candidate kit accepts the unpublished McpVanguard 2.2.5 wheel only'
+        throw 'This candidate kit accepts the published McpVanguard 2.2.5 wheel only'
     }
 }
 
