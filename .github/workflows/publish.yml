@@ -19,6 +19,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Verify release tag, package version, changelog, and install docs
+        run: python scripts/check_release_consistency.py --tag "${GITHUB_REF_NAME}"
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip

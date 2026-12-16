@@ -16,6 +16,38 @@ Existing MCP servers do not need to be rewritten.
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://python.org)
 
+[Latest McpVanguard release](https://github.com/provnai/McpVanguard/releases/latest) · [Install from PyPI](https://pypi.org/project/mcp-vanguard/)
+
+## Start here: synthetic smoke check
+
+For a quick first look, use a fresh Python 3.11+ virtual environment and run the commands outside a McpVanguard source checkout. The install follows the current PyPI release; `pip show` records exactly which version you tried.
+
+Windows PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Force mcpvanguard-smoke | Out-Null
+Set-Location mcpvanguard-smoke
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install mcp-vanguard
+python -m pip show mcp-vanguard
+python -m core.demo_verify
+```
+
+macOS or Linux:
+
+```bash
+mkdir -p mcpvanguard-smoke
+cd mcpvanguard-smoke
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install mcp-vanguard
+python -m pip show mcp-vanguard
+python -m core.demo_verify
+```
+
+This credential-free smoke check makes one benign call and two policy-blocked calls against an in-memory upstream. The blocked responses are canned; it does not touch real files, make network requests, connect an MCP client, or establish general protection. For a real upstream process-path observation using generated files, continue with the native-versus-gateway comparison below. For its scope and limits, see [the evaluation guide](docs/SELF_SERVICE_EVALUATION.md).
+
 ## Try the native-versus-gateway comparison
 
 Run a local comparison against the official MCP filesystem server using generated
@@ -87,31 +119,9 @@ McpVanguard is for developers and platform teams who want explicit policy enforc
 - track repeated suspicious behavior over time
 - emit structured audit and telemetry signals for routed decisions
 
-## Quick Synthetic Verification (secondary)
+### Windows filesystem release-acceptance kit (source only)
 
-The credential-free synthetic check is included in the latest published McpVanguard release. In a fresh virtual environment, outside the source checkout, run
-
-```bash
-python -m pip install mcp-vanguard
-python -m core.demo_verify
-```
-
-It checks one benign read and two policy-blocked calls against an in-memory
-upstream, using explicit demo-only Safe Zones. The traversal and URL responses
-are canned; no real file or outbound network request is made. This verifies
-only those synthetic cases: it does not connect an MCP client, exercise a real
-filesystem server, or establish general protection. For real-upstream process
-observations and their limits, see
-[self-service evaluation](docs/SELF_SERVICE_EVALUATION.md) and the separately
-versioned [filesystem evaluation kit](docs/FILESYSTEM_WALKTHROUGH.md).
-
-### Filesystem Evaluation Kit (Source Only)
-
-The [Windows walkthrough](docs/FILESYSTEM_WALKTHROUGH.md) in this checkout uses
-published McpVanguard 2.2.4 and filesystem server 2.4.3. The older v1.1.0
-archive uses different pins. Use a clean checkout for the updated walkthrough.
-A [separate comparison](docs/SAFE_ZONES.md#official-filesystem-server-example)
-tests the wheel built from source against the server's own read-only controls.
+The separate Windows walkthrough is a versioned, source-only release-acceptance fixture with fixed dependency pins and explicit evidence limits. It is not the fastest first-run path. Use the cross-platform generated-file comparison above for the current source checkout, and the synthetic smoke check for the current PyPI package. The walkthrough records its exact package and server versions in its guide and report.
 
 ## Use Cases
 
@@ -140,9 +150,7 @@ vanguard init
 vanguard info
 ```
 
-`vanguard init` installs the signed vendor rule bundle. Its operator-owned
-After an interrupted setup, repeat `vanguard init` with the same build.
-Matching vendor files, valid operator zones and an existing `.env` are preserved.
+`vanguard init` installs the signed vendor rule bundle. If setup is interrupted, rerun it with the same build. Matching vendor files, valid operator zones and an existing `.env` are preserved.
 If files conflict, inspect them and initialize a separate fresh workspace.
 Do not delete operator policy or disable signature verification.
 
