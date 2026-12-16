@@ -2,15 +2,16 @@
 
 ## Start here: synthetic package smoke check
 
-Install the current PyPI release in a fresh Python 3.11+ virtual environment, outside the McpVanguard source checkout. The `pip show` command records the exact package version you tried.
+Install the current PyPI release in a fresh Python 3.11+ virtual environment, outside the McpVanguard source checkout. The commands select an installed Python 3 runtime (`py -3` on Windows and `python3` on macOS/Linux); after activation, check that `python --version` reports 3.11 or newer. The `pip show` command records the exact package version you tried.
 
 Windows PowerShell:
 
 ~~~powershell
 New-Item -ItemType Directory -Force mcpvanguard-smoke | Out-Null
 Set-Location mcpvanguard-smoke
-py -3.11 -m venv .venv
+py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+python --version
 python -m pip install mcp-vanguard
 python -m pip show mcp-vanguard
 python -m core.demo_verify
@@ -21,8 +22,9 @@ macOS or Linux:
 ~~~bash
 mkdir -p mcpvanguard-smoke
 cd mcpvanguard-smoke
-python3.11 -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
+python --version
 python -m pip install mcp-vanguard
 python -m pip show mcp-vanguard
 python -m core.demo_verify
