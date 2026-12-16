@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Align the self-service guide's Python launchers and version checks, identify the Windows walkthrough as a pinned acceptance fixture, and correct the architecture guide's Layer 3 behavior descriptions.
 
 ### Release checks
-- Add a CI gate that checks release tags, package metadata, the latest changelog entry, and the current install paths together.
+- Add a CI gate that checks release tags, Python/runtime/npm/manifest/lockfile versions, the latest changelog entry, and the current install paths together.
 
 ## [2.2.5] - 2026-12-15 (Security and usability hardening)
 
