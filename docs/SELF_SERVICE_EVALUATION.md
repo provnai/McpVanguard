@@ -28,7 +28,7 @@ python -m pip show mcp-vanguard
 python -m core.demo_verify
 ~~~
 
-This credential-free smoke check makes one benign call and two canned policy-blocked calls against an in-memory upstream. It performs no real filesystem operation, outbound network request, or connection to an MCP client or external server. It is a quick package check, not independent validation or proof of general protection. For process-path evidence with a local synthetic filesystem fixture, continue with the optional comparison below.
+This credential-free smoke check makes one benign call and two canned policy-blocked calls against an in-memory upstream. A successful run prints JSON with top-level `"scope": "synthetic-only"` and two `sessions`, each reporting `"passed": true` (one `"guarded": false`, one `"guarded": true`). This confirms only this bundled demo scenario. It performs no real filesystem operation, outbound network request, or connection to an MCP client or external server. It is a quick package check, not independent validation or proof of general protection. For process-path evidence with a local synthetic filesystem fixture, continue with the optional comparison below.
 
 ## Optional deeper evaluation: native versus gateway filesystem comparison
 
