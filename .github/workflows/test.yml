@@ -21,6 +21,12 @@ jobs:
       - name: Check release metadata and versionless current-install paths
         run: python scripts/check_release_consistency.py
 
+      - name: Build distributions and check PyPI metadata
+        run: |
+          python -m pip install build twine
+          python -m build
+          python -m twine check dist/*
+
   filesystem-wheel:
     name: Filesystem wheel (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
