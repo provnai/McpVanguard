@@ -1,6 +1,6 @@
 {
   "name": "mcp-vanguard",
-  "version": "2.2.5",
+  "version": "2.2.6",
   "description": "Security gateway and verification layer for MCP agents.",
   "main": "index.js",
   "type": "module",
