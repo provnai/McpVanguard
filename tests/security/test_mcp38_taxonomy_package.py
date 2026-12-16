@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pytest
 
 from core.taxonomy import EXPECTED_IDS, load_mcp38_coverage
