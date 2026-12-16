@@ -196,13 +196,15 @@ To detect precise data exfiltration, Vanguard calculates the Shannon Entropy of 
 - **$H > 7.5$**: Almost certainly cryptographic keys or compressed data. Immediately blocked (`BEH-006`).
 - **$H > 6.0$**: Highly dense/structured data. Applies a vast virtual penalty multiplier to the rate limiter, aggressively clamping the session.
 
-**2. Sliding Window Detectors:**
-| Detector | Rule | Action |
+**2. Session and sliding-window detectors (raw Layer 3 results):**
+| Detector | Condition | Layer result |
 |---|---|---|
-| Data Scraping | >50 `read_file` calls in 10s | BLOCK session |
-| Privilege Escalation | `write_file` after 5+ `read_file` to sensitive paths | ALERT |
-| Response budget | More than 10KB cumulative response data for a session/server pair (`VANGUARD_BEH_PAYLOAD_LIMIT`) | BLOCK |
-| Enumeration | >20 `list_dir` calls in 5s | WARN |
+| Data scraping (BEH-001) | >50 filesystem-read-capable calls in 10 seconds | BLOCK |
+| Sensitive-read followed by write (BEH-003) | A write-capable call after a previous call in the same session/server was classified as filesystem-read or credential-adjacent and its arguments contained a path matching a built-in sensitive fragment | BLOCK |
+| Response budget (BEH-004) | Cumulative UTF-8 upstream-response bytes for a session/server exceed `VANGUARD_BEH_PAYLOAD_LIMIT` (64 KiB by default) | BLOCK once exceeded |
+| Directory enumeration (BEH-002) | >20 recognized directory-listing calls in 5 seconds | WARN by default; BLOCK when `VANGUARD_BLOCK_ENUMERATION=true` |
+
+These are detector-layer results. In monitor/audit mode, a Layer 3 BLOCK is converted to SHADOW-BLOCK and the call is forwarded; balanced and strict modes can enforce it. BEH-003 is a broad session/server heuristic: after one matching sensitive read, the first later write is blocked, and the latched state then blocks subsequent tool calls for that same session/server. Redis keys expire after one hour; local state is cleared explicitly or removed by stale-state pruning under registry pressure. This is not a workflow-specific or record-level authorization rule and can stop legitimate follow-on activity, so evaluate it against the real workflow before relying on enforcement.
 
 **State storage:** In-memory `defaultdict(deque)` for single-node. Backed by **Redis** for persistent cluster-wide behavioral session history and analysis. Per-session budgets for tool-call rate, risky decisions, and blocked attempts are tracked per `(session_id, server_id)` as opt-in process-local circuit breakers. Atomic Redis/Lua budget counters remain a deferred hardening item for high-concurrency multi-replica deployments.
 
