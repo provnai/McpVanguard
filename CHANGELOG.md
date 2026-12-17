@@ -7,12 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Documentation and release checks
-- Keep the quick smoke-check install versionless and identify the Windows walkthrough as a version-pinned release-acceptance fixture.
-- Add a CI gate that checks release tags, package metadata, the latest changelog entry, and the current install paths together.
+## [2.2.6] - 2026-12-16 (Installed-wheel and first-run improvements)
 
 ### Fixed
 - Make `vanguard taxonomy-coverage` load the bundled MCP-38 map when the source-tree path is absent, so the command works after installing the wheel.
+
+### Documentation
+- Clarify the README's package smoke check, generated-file comparison, and local gateway paths; show the expected smoke-check success signal and its limits.
+- Align the self-service guide's Python launchers and version checks, identify the Windows walkthrough as a pinned acceptance fixture, and correct the architecture guide's Layer 3 behavior descriptions.
+
+### Release checks
+- Add CI gates for release tags, Python/runtime/npm/manifest/lockfile versions, the latest changelog entry, current install paths, and built PyPI metadata.
 
 ## [2.2.5] - 2026-12-15 (Security and usability hardening)
 

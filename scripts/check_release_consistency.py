@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 import tomllib
@@ -19,13 +20,40 @@ def fail(message: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tag", help="Release tag to verify, for example v2.2.5")
+    parser.add_argument("--tag", help="Release tag to verify; it must match project.version.")
     args = parser.parse_args()
 
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     version = project.get("project", {}).get("version")
     if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
         fail("pyproject.toml must define a numeric project.version")
+
+    core_text = (ROOT / "core/__init__.py").read_text(encoding="utf-8")
+    core_match = re.search(r'^__version__\s*=\s*["\']([^"\']+)["\']', core_text, re.MULTILINE)
+    if not core_match:
+        fail("core/__init__.py must define __version__")
+    version_sources = [("core/__init__.py", core_match.group(1))]
+
+    for relative in ("package.json", "manifest.json"):
+        metadata = json.loads((ROOT / relative).read_text(encoding="utf-8"))
+        version_sources.append((relative, metadata.get("version")))
+
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    locked_packages = [
+        package.get("version")
+        for package in lock.get("package", [])
+        if package.get("name") == "mcp-vanguard"
+    ]
+    if len(locked_packages) != 1:
+        fail("uv.lock must contain exactly one mcp-vanguard package entry")
+    version_sources.append(("uv.lock", locked_packages[0]))
+
+    for source, source_version in version_sources:
+        if source_version != version:
+            fail(
+                f"{source} version {source_version!r} does not match "
+                f"pyproject.toml version {version!r}"
+            )
 
     if args.tag and args.tag != f"v{version}":
         fail(f"release tag {args.tag!r} does not match project version v{version}")

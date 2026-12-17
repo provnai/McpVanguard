@@ -35,7 +35,7 @@ jobs:
         run: python -m build
 
       - name: Verify distribution metadata
-        run: python -m twine check dist/*
+        run: python -m twine check --strict dist/*
 
       - name: Smoke install built wheel
         run: |
