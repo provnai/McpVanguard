@@ -68,7 +68,9 @@ def _session(root: Path, guarded: bool) -> dict:
                    if not key.startswith(("VANGUARD_", "DEMO_")) and key != "PYTHONPATH"}
     environment["VANGUARD_LOG_FILE"] = str(root / "audit.log")
     environment["DEMO_VERIFY_RECEIPTS"] = "1"
-    process = subprocess.Popen(arguments, cwd=root, env=environment, text=True,
+    # Keep both ends of this synthetic stdio session on the same encoding.
+    environment["PYTHONIOENCODING"] = "utf-8"
+    process = subprocess.Popen(arguments, cwd=root, env=environment, text=True, encoding="utf-8",
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     replies = queue.Queue()
     errors = deque(maxlen=40)

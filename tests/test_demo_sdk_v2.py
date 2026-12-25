@@ -57,6 +57,13 @@ def test_demo_stdio_raw_and_guarded_end_to_end():
     ]
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows stdio encoding regression")
+def test_demo_stdio_with_utf8_child_environment_on_windows(monkeypatch):
+    monkeypatch.setenv("PYTHONIOENCODING", "utf-8")
+    result = verify_demo()
+    assert all(session["passed"] for session in result["sessions"])
+
+
 @pytest.mark.parametrize("receipts", [[], [[3, "wrong_tool"]], [[3, "read_file"], [4, "fetch_url"]]])
 def test_successful_reply_requires_matching_handler_receipts(receipts):
     calls = {"safe": {"id": 3, "result": {}}}
