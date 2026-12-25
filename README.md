@@ -129,6 +129,8 @@ McpVanguard is for developers and platform teams who want explicit policy enforc
 - track repeated suspicious behavior over time
 - emit structured audit and telemetry signals for routed decisions
 
+The gateway does not infer that a tool is read-only from its name. Upstream tool hints are metadata, not authorization or proof that a call cannot change state.
+
 ### Windows filesystem release-acceptance kit (source only)
 
 The optional [Windows filesystem release-acceptance walkthrough](docs/FILESYSTEM_WALKTHROUGH.md) is a source-only candidate with fixed dependency pins and explicit evidence limits. It is not the quickest first-run path: its default comparison uses a hash-pinned McpVanguard 2.2.4 baseline, and its guide explains the optional 2.2.5 wheel override for the published Windows correction. Use the synthetic package smoke check or the cross-platform generated-file comparison above for the current evaluation paths.

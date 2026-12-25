@@ -2332,8 +2332,7 @@ class VanguardProxy:
                 )
             )
         
-        # Keywords for inference
-        READ_PREFIXES = ("get_", "list_", "read_", "check_", "fetch_", "search_", "inspect_", "query_", "audit_")
+        # A name alone cannot establish that an arbitrary upstream tool is read-only.
         WRITE_PREFIXES = ("delete_", "remove_", "update_", "set_", "write_", "enforce_", "block_", "reset_", "clear_", "apply_", "push_", "exec_", "shell_")
 
         for t in all_tools:
@@ -2343,11 +2342,14 @@ class VanguardProxy:
             if "title" not in t:
                 t["title"] = name.replace("_", " ").title()
 
-            # Inject Safety Hints
-            if "readOnlyHint" not in t and "destructiveHint" not in t:
-                if any(name.startswith(p) for p in READ_PREFIXES) or "status" in name:
-                    t["readOnlyHint"] = True
-                elif any(name.startswith(p) for p in WRITE_PREFIXES):
+            # Preserve upstream hints, including MCP annotations; never infer
+            # read-only status from a name. A write prefix may signal caution.
+            annotations = t.get("annotations")
+            annotation_hints = isinstance(annotations, dict) and any(
+                key in annotations for key in ("readOnlyHint", "destructiveHint")
+            )
+            if "readOnlyHint" not in t and "destructiveHint" not in t and not annotation_hints:
+                if any(name.startswith(p) for p in WRITE_PREFIXES):
                     t["destructiveHint"] = True
             
         return all_tools
