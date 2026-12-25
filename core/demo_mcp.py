@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
+import sys
 from typing import Any
 
 import mcp.types as types
@@ -17,6 +19,7 @@ from starlette.routing import Mount, Route
 
 SERVER_NAME = "demo-mcp"
 SERVER_VERSION = "1.0.0"
+_RECEIPT_PREFIX = "demo-tool-received "
 
 DEMO_DATASET: dict[str, Any] = {
     "type": "dir",
@@ -159,6 +162,10 @@ def create_demo_server() -> Server:
         context: ServerRequestContext, params: types.CallToolRequestParams,
     ) -> types.CallToolResult:
         name = params.name
+        if os.getenv("DEMO_VERIFY_RECEIPTS") == "1":
+            # The bundled verifier reads only IDs and tool names on the diagnostic stream.
+            receipt = json.dumps([context.request_id, name])
+            print(_RECEIPT_PREFIX + receipt, file=sys.stderr, flush=True)
         args = params.arguments or {}
         tool = next((tool for tool in _tool_definitions() if tool.name == name), None)
         if tool is not None:

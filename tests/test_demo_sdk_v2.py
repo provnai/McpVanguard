@@ -5,9 +5,10 @@ import subprocess
 import sys
 
 import mcp.types as types
+import pytest
 
 from core.demo_mcp import create_demo_server, create_sse_demo_app
-from core.demo_verify import verify_demo
+from core.demo_verify import _observations, verify_demo
 
 
 def test_demo_registers_sdk_v2_handlers_and_tools():
@@ -42,6 +43,25 @@ def test_demo_stdio_raw_and_guarded_end_to_end():
     result = verify_demo()
     assert result["scope"] == "synthetic-only"
     assert all(session["passed"] for session in result["sessions"])
+    raw, guarded = result["sessions"]
+    assert [item["request_id"] for item in raw["observations"]] == [3, 4, 5]
+    assert all(item["handler_received"] and item["action"] is None for item in raw["observations"])
+    assert [
+        (item["request_id"], item["tool"], item["action"], item["rule_id"],
+         item["forwarding_allowed"], item["handler_received"])
+        for item in guarded["observations"]
+    ] == [
+        (3, "read_file", "ALLOW", None, True, True),
+        (4, "read_file", "BLOCK", "VANGUARD-SAFEZONE-001", False, False),
+        (5, "fetch_url", "BLOCK", "NET-006", False, False),
+    ]
+
+
+@pytest.mark.parametrize("receipts", [[], [[3, "wrong_tool"]], [[3, "read_file"], [4, "fetch_url"]]])
+def test_successful_reply_requires_matching_handler_receipts(receipts):
+    calls = {"safe": {"id": 3, "result": {}}}
+    with pytest.raises(ValueError, match="Unexpected demo handler receipts"):
+        _observations(calls, [("safe", "read_file", {})], receipts, None)
 
 
 def test_verifier_rejects_failed_condition_with_python_optimization():

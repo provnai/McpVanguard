@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Compare pinned tool titles, description hashes and annotations before gateway enrichment.
 - Record invalid tool parameters and preflight rejections in the audit log and blocked-call totals.
 
+### Added
+- Show per-call policy decisions and upstream handler observations in the bundled synthetic smoke check.
+
 ## [2.2.6] - 2026-12-16 (Installed-wheel and first-run improvements)
 
 ### Fixed

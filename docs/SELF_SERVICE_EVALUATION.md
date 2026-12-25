@@ -32,6 +32,27 @@ python -m core.demo_verify
 
 This credential-free smoke check makes one benign call and two canned policy-blocked calls against an in-memory upstream. A successful run prints JSON with top-level `"scope": "synthetic-only"` and two `sessions`, each reporting `"passed": true` (one `"guarded": false`, one `"guarded": true`). This confirms only this bundled demo scenario. It performs no real filesystem operation, outbound network request, or connection to an MCP client or external server. It is a quick package check, not independent validation or proof of general protection. For process-path evidence with a local synthetic filesystem fixture, continue with the optional comparison below.
 
+### Read the per-call evidence
+
+Builds with `sessions[].observations` show the gateway decision beside the
+demo handler's own record. PyPI 2.2.6 prints only the client replies under
+`calls`. To try the new output before release, install this checkout with
+`python -m pip install .` and run `python -m core.demo_verify` outside it.
+
+| Case | ID | Guarded action | Rule | Guarded handler received |
+|---|---|---|---|---|
+| Safe read | 3 | ALLOW | none | yes |
+| Traversal | 4 | BLOCK | VANGUARD-SAFEZONE-001 | no |
+| Network | 5 | BLOCK | NET-006 | no |
+
+The raw handler receives all three calls. Its policy fields are null because
+the raw session runs directly. In the guarded session, `forwarding_allowed`
+comes from the policy explanation. The verifier sends one call at a time and
+matches audit entries in order. It checks `handler_received` using request
+IDs and tool names emitted by the in-memory handler on stderr during this
+check. A missing, extra or mismatched receipt fails verification. Receipt
+shows entry into this handler only.
+
 ## Optional deeper evaluation: native versus gateway filesystem comparison
 
 This source-checkout demonstration runs the official
