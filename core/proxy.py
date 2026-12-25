@@ -1281,6 +1281,22 @@ class VanguardProxy:
             semantic_timeout + SEMANTIC_INSPECTION_TIMEOUT_MARGIN_SECS,
         )
 
+    def _record_input_rejection(
+        self, method: str, tool_name: str | None, rule_id: str, reason: str,
+    ) -> None:
+        """Count hard input failures that return before the policy composer runs."""
+        self._stats["total"] += 1
+        self._stats["blocked"] += 1
+        telemetry.metrics.record_status("blocked")
+        self._log_audit_event(
+            direction="agent→server",
+            method=method,
+            tool_name=tool_name if tool_name and len(tool_name) <= 128 else None,
+            action="BLOCK",
+            rule_id=rule_id,
+            blocked_reason=reason,
+        )
+
     async def _pump_agent_to_server(self):
         loop = asyncio.get_event_loop()
 
@@ -1516,18 +1532,18 @@ class VanguardProxy:
             tool_name = None
             if method == "tools/call":
                 params = raw_message.get("params")
+                params_error = None
                 if not isinstance(params, dict) or not isinstance(params.get("name"), str) or not params.get("name"):
+                    params_error = "Invalid params: tools/call requires a string tool name."
+                else:
+                    tool_name = params["name"]
+                    if not isinstance(params.get("arguments", {}), dict):
+                        params_error = "Invalid params: tools/call arguments must be an object."
+                if params_error:
+                    self._record_input_rejection(method, tool_name, "VANGUARD-MCP-INVALID-PARAMS", params_error)
                     await self._write_to_agent(json.dumps({
                         "jsonrpc": "2.0", "id": request_id,
-                        "error": {"code": -32602, "message": "Invalid params: tools/call requires a string tool name."},
-                    }))
-                    continue
-                tool_name = params["name"]
-                arguments = params.get("arguments", {})
-                if not isinstance(arguments, dict):
-                    await self._write_to_agent(json.dumps({
-                        "jsonrpc": "2.0", "id": request_id,
-                        "error": {"code": -32602, "message": "Invalid params: tools/call arguments must be an object."},
+                        "error": {"code": -32602, "message": params_error},
                     }))
                     continue
 
@@ -1708,9 +1724,11 @@ class VanguardProxy:
                 if "nan" in str(e).lower() or "infinity" in str(e).lower():
                     rule_id = "VANGUARD-NUM-001"
 
+                reason = f"Security Policy: {e}"
+                self._record_input_rejection(method, tool_name, rule_id, reason)
                 block_response = make_block_response(
                     request_id=request_id,
-                    reason=f"Security Policy: {e}",
+                    reason=reason,
                     rule_id=rule_id,
                 )
                 await self._write_to_agent(json.dumps(block_response))
