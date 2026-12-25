@@ -141,6 +141,14 @@ hash and annotations. A null title or description hash pins its absence. Older e
 that omit these metadata keys skip the corresponding checks. Tool `outputSchema`,
 `_meta` and icons are outside this fingerprint.
 
+On upgrade, a manifest captured from the previous gateway-enriched listing can report
+drift even if the upstream has not changed: the gateway may have added a title or
+management tools. With block policy this can reject the listing. Compare the old pin
+with a fresh capture taken directly from the trusted upstream, investigate every
+difference, and only then create a replacement baseline. If signature verification
+is enabled, sign the replacement with a trusted key using your established process.
+Do not silently re-pin or disable blocking to accept an unexplained difference.
+
 With `VANGUARD_CAPABILITY_MANIFEST_FILE` set, the default `warn` policy logs
 `VANGUARD-CAPABILITY-DRIFT` and passes the listing through the usual response checks.
 `VANGUARD_CAPABILITY_MANIFEST_POLICY=block` rejects a drifting listing. To identify

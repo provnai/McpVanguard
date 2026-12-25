@@ -1,6 +1,26 @@
+from copy import deepcopy
+
 import pytest
 
 from core import capability_fingerprint, signing
+
+
+def test_previously_enriched_manifest_detects_title_difference_on_unchanged_upstream():
+    from core.proxy import ProxyConfig, VanguardProxy
+
+    raw = {"result": {"tools": [{
+        "name": "read_file", "description": "Read a file.", "inputSchema": {"type": "object"},
+    }]}}
+    config = ProxyConfig()
+    config.management_tools_enabled = False
+    proxy = VanguardProxy(server_command=["dummy"], config=config)
+    client_view = deepcopy(raw)
+    client_view["result"]["tools"] = proxy._enrich_tool_list(client_view["result"]["tools"])
+    old_pin = capability_fingerprint.build_capability_manifest(tools_payload=client_view)
+    upstream = capability_fingerprint.build_capability_manifest(tools_payload=raw)
+
+    drifts = capability_fingerprint.compare_capability_manifests(old_pin, upstream)
+    assert any(d.feature == "read_file" and "title" in d.details for d in drifts)
 
 
 @pytest.mark.parametrize("field, value", [
