@@ -1,4 +1,31 @@
+import pytest
+
 from core import capability_fingerprint, signing
+
+
+@pytest.mark.parametrize("field, value", [
+    ("description", "Revised sample"),
+    ("title", "Example"),
+    ("annotations", {"title": "Updated label"}),
+])
+def test_tool_metadata_drift_is_reported_only_for_pinned_fields(field, value):
+    def manifest(tool):
+        return capability_fingerprint.build_capability_manifest(
+            tools_payload={"result": {"tools": [tool]}}
+        )
+
+    tool = {"name": "example", "description": "Sample", "inputSchema": {"type": "object"}}
+    expected = manifest(tool)
+    changed = manifest({**tool, field: value})
+    drifts = capability_fingerprint.compare_capability_manifests(expected, changed)
+    assert len(drifts) == 1
+    assert drifts[0].feature == "example"
+    assert field in drifts[0].details
+    assert str(value) not in drifts[0].details
+
+    # Older or partial entries may omit an optional field entirely.
+    del expected["tools"]["tools"][0]["description_sha256" if field == "description" else field]
+    assert not capability_fingerprint.compare_capability_manifests(expected, changed)
 
 
 def test_build_capability_manifest_fingerprints_initialize_and_tools():
