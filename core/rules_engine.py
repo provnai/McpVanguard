@@ -197,6 +197,8 @@ class Rule:
         self.description: str = data.get("description", "")
         self.severity: str = data.get("severity", RuleSeverity.MEDIUM)
         self.action: str = data.get("action", RuleAction.BLOCK)
+        if self.action not in (RuleAction.BLOCK, RuleAction.WARN):
+            raise ValueError(f"Rule {self.rule_id} action must be BLOCK or WARN.")
         self.message: str = data.get("message", f"Rule {self.rule_id} triggered")
         self.match_fields: list[str] = data.get("match_fields", ["params"])
         self.match_tools: list[str] = data.get("match_tools", [])
