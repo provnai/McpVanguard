@@ -129,7 +129,7 @@ McpVanguard is for developers and platform teams who want explicit policy enforc
 - track repeated suspicious behavior over time
 - emit structured audit and telemetry signals for routed decisions
 
-The gateway does not infer that a tool is read-only from its name. Upstream tool hints are metadata, not authorization or proof that a call cannot change state.
+The gateway does not add a `readOnlyHint` based on a tool name. Upstream tool hints are metadata, not authorization or proof that a call cannot change state.
 
 ### Windows filesystem release-acceptance kit (source only)
 
