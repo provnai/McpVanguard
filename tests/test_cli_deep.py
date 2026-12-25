@@ -359,6 +359,21 @@ def test_vanguard_start_semantic_flag_does_not_crash(monkeypatch):
     mock_run_proxy.assert_called_once()
 
 
+def test_strict_start_reports_fail_closed_without_claiming_health(monkeypatch):
+    monkeypatch.setenv("VANGUARD_PROFILE", "strict")
+    monkeypatch.delenv("VANGUARD_MODE", raising=False)
+    monkeypatch.delenv("VANGUARD_SEMANTIC_ENABLED", raising=False)
+    monkeypatch.delenv("VANGUARD_SEMANTIC_FAIL_CLOSED", raising=False)
+    with patch("core.cli.run_proxy"):
+        result = runner.invoke(app, ["start", "--profile", "strict", "--server", "echo hello"])
+
+    assert result.exit_code == 0
+    assert "Layer 2:" in result.stderr
+    assert "health unchecked" in result.stderr
+    assert "scoring failures block tool calls" in result.stderr
+    assert "Scoring will be skipped" not in result.stderr
+
+
 def test_vanguard_start_explicit_layer_disables_override_profile(monkeypatch):
     monkeypatch.delenv("VANGUARD_SEMANTIC_ENABLED", raising=False)
     monkeypatch.delenv("VANGUARD_BEHAVIORAL_ENABLED", raising=False)
@@ -523,6 +538,25 @@ def test_vanguard_benchmark_run_reports_pass_summary():
     assert "0" in result.stdout
 
 
+def test_monitor_benchmark_distinguishes_expected_and_harness_actions(monkeypatch):
+    monkeypatch.setenv("VANGUARD_PROFILE", "monitor")
+    monkeypatch.delenv("VANGUARD_MODE", raising=False)
+    args = ["benchmark-run", "--profile", "monitor"]
+    report = json.loads(runner.invoke(app, [*args, "--json-output"]).stdout)
+    blocks = report["confusion"]["per_action"]["BLOCK"]
+    shadows = report["confusion"]["per_action"]["SHADOW-BLOCK"]["actual"]
+    assert blocks["expected"] > blocks["actual"] and shadows > 0
+
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0
+    expected = next(line for line in result.stdout.splitlines() if line.startswith("Expected labels:"))
+    actual = next(line for line in result.stdout.splitlines() if line.startswith("Harness actions:"))
+    assert f"BLOCK={blocks['expected']}" in expected.split()
+    assert f"BLOCK={blocks['actual']}" in actual.split()
+    assert f"SHADOW-BLOCK={shadows}" in actual.split()
+    assert "upstream forwarding" in result.stdout
+
+
 def test_vanguard_benchmark_run_json_output_is_machine_readable():
     result = runner.invoke(app, ["benchmark-run", "--json-output"])
 
@@ -544,6 +578,8 @@ def test_vanguard_benchmark_profiles_reports_profile_matrix():
     assert result.exit_code == 0
     assert "McpVanguard Profile Comparison" in result.stdout
     assert "Profile Summary" in result.stdout
+    assert "harness actions" in result.stdout
+    assert "SHADOW-BLOCK" in result.stdout
     assert "Action By Profile" in result.stdout
     assert "MATRIX-001" in result.stdout
 

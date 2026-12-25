@@ -328,13 +328,14 @@ def start(
         os.environ["VANGUARD_OLLAMA_URL"] = ollama_url
         os.environ["VANGUARD_OLLAMA_MODEL"] = ollama_model
 
-    # Check semantic health if enabled
-    semantic_ready = False
+    # Only an explicit --semantic requests a startup health check.
+    semantic_status = "Enabled (health unchecked)"
     if semantic:
-        with proxy_console.status("[bold yellow]Checking Ollama health..."):
+        with proxy_console.status("[bold yellow]Checking semantic backend..."):
             import asyncio
             from core import semantic as semantic_mod
             semantic_ready = asyncio.run(semantic_mod.check_semantic_health())
+            semantic_status = "Ready" if semantic_ready else "Enabled (health check failed)"
 
     # Load and display rules summary
     engine = RulesEngine(rules_dir=resolved_rules_dir)
@@ -364,8 +365,9 @@ def start(
     _print_management_plane_notice(config)
     
     if config.semantic_enabled:
-        status = "Ready" if semantic_ready else "Offline (Scoring will be skipped)"
-        proxy_console.print(f"[bold]Layer 2:[/bold]    {status} — Ollama ({ollama_model})")
+        if config.semantic_fail_closed and config.mode == "enforce":
+            semantic_status += " — scoring failures block tool calls"
+        proxy_console.print(f"[bold]Layer 2:[/bold]    {semantic_status}")
     else:
         proxy_console.print("[bold]Layer 2:[/bold]    [dim]Disabled[/dim] (Semantic scoring)")
 
@@ -1157,6 +1159,12 @@ def benchmark_coverage(
     )
 
 
+def _harness_actions(confusion: dict[str, Any]) -> dict[str, int]:
+    counts = {action: row["actual"] for action, row in confusion["per_action"].items()}
+    counts.setdefault("SHADOW-BLOCK", 0)
+    return counts
+
+
 @app.command("benchmark-run")
 def benchmark_run(
     benchmark_file: str = typer.Option(
@@ -1237,11 +1245,14 @@ def benchmark_run(
         f"[green]Passed:[/green] {summary['passed']}  "
         f"[red]Failed:[/red] {summary['failed']}  "
         f"[cyan]Profile deltas:[/cyan] {summary['profile_deltas']}  "
-        f"[green]Allow:[/green] {summary['ALLOW']}  "
-        f"[yellow]Warn:[/yellow] {summary['WARN']}  "
-        f"[red]Block:[/red] {summary['BLOCK']}  "
         f"[bold]Total:[/bold] {summary['total']}"
     )
+    expected = "  ".join(f"{action}={summary[action]}" for action in benchmarks.ACTION_ORDER)
+    console.print(f"Expected labels: {expected}")
+    actual = _harness_actions(confusion)
+    console.print("Harness actions: " + "  ".join(f"{action}={count}" for action, count in actual.items()))
+    console.print("[dim]BLOCK can be a single layer's verdict. SHADOW-BLOCK allows the call.[/dim]")
+    console.print("[dim]Verify upstream forwarding separately.[/dim]")
 
     table = Table(title="Benchmark Results")
     table.add_column("Case", style="cyan", no_wrap=True)
@@ -1321,13 +1332,13 @@ def benchmark_profiles(
         border_style="green",
     ))
 
-    summary_table = Table(title="Profile Summary")
+    summary_table = Table(title="Profile Summary (actual harness actions)", padding=(0, 0))
     summary_table.add_column("Profile", style="cyan", no_wrap=True)
     summary_table.add_column("Passed", no_wrap=True)
     summary_table.add_column("Failed", no_wrap=True)
-    summary_table.add_column("Allow", no_wrap=True)
-    summary_table.add_column("Warn", no_wrap=True)
-    summary_table.add_column("Block", no_wrap=True)
+    actions = (*benchmarks.ACTION_ORDER, "SHADOW-BLOCK")
+    for action in actions:
+        summary_table.add_column(action, no_wrap=True)
     summary_table.add_column("Pass Rate", no_wrap=True)
     summary_table.add_column("Mean ms", no_wrap=True)
     summary_table.add_column("P95 ms", no_wrap=True)
@@ -1335,15 +1346,14 @@ def benchmark_profiles(
     for profile in report["profiles"]:
         entry = report["profile_reports"][profile]
         summary = entry["summary"]
+        actual = _harness_actions(entry["confusion"])
         quality = entry["quality"]
         latency = entry["latency"]
         summary_table.add_row(
             profile,
             str(summary["passed"]),
             str(summary["failed"]),
-            str(summary["ALLOW"]),
-            str(summary["WARN"]),
-            str(summary["BLOCK"]),
+            *(str(actual[action]) for action in actions),
             f"{quality['pass_rate']:.0%}",
             f"{latency['mean_ms']:.3f}",
             f"{latency['p95_ms']:.3f}",
