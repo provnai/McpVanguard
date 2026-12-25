@@ -65,7 +65,7 @@ Use these breakdowns to decide whether a false-positive issue is caused by safe-
 
 `public_case_id` values are generated from the corpus name and local case ID, for example `mcpv:mcp38_cases:bench-mcp08-etc-passwd`. They are intended for public reports, regression references, and issue discussions without exposing private evidence-package paths.
 
-The confusion matrix is especially useful when comparing `monitor`, `balanced`, and `strict` runs. Rows are expected corpus actions; columns are actions returned by the current profile. Treat the matrix as profile- and corpus-scoped evidence, not a universal detection rate.
+In the JSON output, `summary.ALLOW`, `summary.WARN` and `summary.BLOCK` count expected corpus labels. The confusion matrix pairs those rows with actual harness actions in the columns. Read `confusion.per_action` for actual totals, including `SHADOW-BLOCK` when present. A rules-only harness can return `BLOCK` for a call that the monitor gateway would shadow-block and forward. Check upstream receipt separately with a routed test.
 
 ### Profile-Specific Actions
 

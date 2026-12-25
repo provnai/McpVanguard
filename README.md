@@ -208,6 +208,12 @@ disposable `fixture` created above; keep rules, logs and credentials outside it.
 See the [profile and session budget](docs/SAFE_ZONES.md#official-filesystem-server-example)
 before discovery.
 
+**Strict requires a reachable semantic backend for tool calls by default.**
+Start Ollama with the `phi4-mini` model available at `http://localhost:11434`
+or [configure another backend](#semantic-backend-options). If scoring fails,
+strict enforcement returns a JSON-RPC error with rule `SEM-FAIL-CLOSED`,
+even for a benign tool call. Discovery can still succeed.
+
 ```bash
 # Balanced profile (default OSS/developer behavior)
 vanguard start --profile balanced --server "npx -y @modelcontextprotocol/server-filesystem@2.4.3 fixture"
