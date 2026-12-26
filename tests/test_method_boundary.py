@@ -33,6 +33,46 @@ def _proxy_for_frames(frames, config=None):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["audit", "enforce"])
+async def test_invalid_tool_calls_and_preflight_failures_are_audited_once(mode):
+    config = ProxyConfig()
+    config.mode = mode
+    config.max_string_len = 256
+    nested = "private-marker"
+    for _ in range(52):
+        nested = [nested]
+    calls = [
+        {"name": "", "arguments": {}},
+        {"name": "example", "arguments": ["private-marker"]},
+        {"name": "example", "arguments": {"data": nested}},
+        {"name": "example", "arguments": {"data": "private-marker" * 20}},
+    ]
+    frames = [
+        json.dumps({"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": params}).encode()
+        for i, params in enumerate(calls)
+    ]
+    frames.append(b'{"jsonrpc":"2.0","id":4,"method":"ping"}')
+    proxy = _proxy_for_frames(frames, config)
+
+    await proxy._pump_agent_to_server()
+
+    replies = [json.loads(call.args[0]) for call in proxy._write_to_agent.await_args_list]
+    assert [reply["id"] for reply in replies] == [0, 1, 2, 3]
+    assert [reply["error"]["code"] for reply in replies] == [-32602, -32602, -32001, -32001]
+    proxy._write_to_server.assert_awaited_once()
+    assert json.loads(proxy._write_to_server.await_args.args[0])["id"] == 4
+    rejected = [event for event in proxy.audit_events if event["method"] == "tools/call"]
+    assert [event["rule_id"] for event in rejected] == [
+        "VANGUARD-MCP-INVALID-PARAMS", "VANGUARD-MCP-INVALID-PARAMS",
+        "VANGUARD-DEPTH-001", "VANGUARD-SIZE-001",
+    ]
+    assert all(event["action"] == "BLOCK" for event in rejected)
+    assert "private-marker" not in json.dumps(rejected)
+    assert proxy._stats["blocked"] == 4
+    assert proxy._stats["total"] == 5
+
+
+@pytest.mark.asyncio
 async def test_unknown_method_is_denied_and_audited_before_upstream():
     proxy = _proxy_for_frames([
         b'{"jsonrpc":"2.0","id":9,"method":"x/exec","params":{"command":"whoami"}}',

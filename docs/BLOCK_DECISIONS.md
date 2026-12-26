@@ -8,6 +8,13 @@ A block means "this request violates the active policy profile." It does not alw
 
 Structured JSON audit logs include `policy_explanation` when a request is inspected by the policy composer.
 
+Some requests stop before the composer runs. Check the top-level `action`, `rule_id`
+and `blocked_reason` for these hard rejections, including in audit mode.
+`VANGUARD-MCP-INVALID-PARAMS` identifies an invalid tool name or argument container
+(`-32602`). Preflight uses `VANGUARD-DEPTH-001`, `VANGUARD-SIZE-001` or
+`VANGUARD-NUM-001` for its input limits (`-32001`). These requests never reach
+the upstream. The rejection event omits argument contents.
+
 Key fields:
 
 | Field | Meaning |
@@ -22,7 +29,7 @@ Key fields:
 | `effective_policy_action` | What McpVanguard actually did after profile/mode adjustment. |
 | `profile_effect` | Whether monitor/audit/strict changed the raw verdict. |
 | `semantic_role` | Whether semantic scoring was `skipped`, `advisory`, or `escalated`. |
-| `upstream_called` | Whether the upstream MCP server received the request. |
+| `upstream_called` | Whether the decision permits forwarding. Confirm receipt at the upstream, since the gateway logs the decision before writing the request. |
 | `operator_hint` | Short tuning guidance for the operator. |
 
 When available, audit events also include `tool_capabilities`, a coarse list such as `filesystem_read`, `filesystem_write`, `network_request`, or `unknown`.
