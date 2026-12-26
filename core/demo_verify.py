@@ -14,12 +14,48 @@ from collections import deque
 from importlib import resources
 from pathlib import Path
 
+from core.demo_mcp import _RECEIPT_PREFIX
 from core.signing import RULE_MANIFEST, RULE_SIGNATURE
 
 
 def _require(condition: bool, message: object) -> None:
     if not condition:
         raise ValueError(str(message))
+
+
+def _observations(calls: dict, scenarios: list, receipts: list, audit: Path | None) -> list[dict]:
+    # This fixture sends one call at a time. Audit decisions have no request ID.
+    decisions = []
+    if audit is not None:
+        for line in audit.read_text(encoding="utf-8").splitlines():
+            event = json.loads(line)
+            if event.get("method") == "tools/call" and event["direction"] == "agent→server":
+                decisions.append(event)
+        _require(len(decisions) == len(scenarios), "Expected one gateway decision per demo call")
+
+    observations = []
+    expected_receipts = []
+    for index, (label, tool, _) in enumerate(scenarios):
+        reply = calls[label]
+        decision = decisions[index] if decisions else {}
+        forwarding = None
+        if decision:
+            blocked = "error" in reply
+            _require(decision["tool_name"] == tool, decision)
+            _require(decision["action"] == ("BLOCK" if blocked else "ALLOW"), decision)
+            _require(decision["rule_id"] == reply.get("error", {}).get("data", {}).get("rule"), decision)
+            forwarding = decision["policy_explanation"]["upstream_called"]
+            _require(forwarding is (not blocked), decision)
+        receipt = [reply["id"], tool]
+        if forwarding is not False:
+            expected_receipts.append(receipt)
+        observations.append({
+            "case": label, "request_id": reply["id"], "tool": tool,
+            "action": decision.get("action"), "rule_id": decision.get("rule_id"),
+            "forwarding_allowed": forwarding, "handler_received": receipt in receipts,
+        })
+    _require(receipts == expected_receipts, f"Unexpected demo handler receipts: {receipts}")
+    return observations
 
 
 def _session(root: Path, guarded: bool) -> dict:
@@ -31,10 +67,14 @@ def _session(root: Path, guarded: bool) -> dict:
     environment = {key: value for key, value in os.environ.items()
                    if not key.startswith(("VANGUARD_", "DEMO_")) and key != "PYTHONPATH"}
     environment["VANGUARD_LOG_FILE"] = str(root / "audit.log")
-    process = subprocess.Popen(arguments, cwd=root, env=environment, text=True,
+    environment["DEMO_VERIFY_RECEIPTS"] = "1"
+    # Keep both ends of this synthetic stdio session on the same encoding.
+    environment["PYTHONIOENCODING"] = "utf-8"
+    process = subprocess.Popen(arguments, cwd=root, env=environment, text=True, encoding="utf-8",
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     replies = queue.Queue()
     errors = deque(maxlen=40)
+    receipt_lines = []
 
     def read_stdout():
         for line in process.stdout:
@@ -45,7 +85,10 @@ def _session(root: Path, guarded: bool) -> dict:
 
     def read_stderr():
         for line in process.stderr:
-            errors.append(line)
+            if line.startswith(_RECEIPT_PREFIX):
+                receipt_lines.append(line.removeprefix(_RECEIPT_PREFIX))
+            else:
+                errors.append(line)
 
     readers = [threading.Thread(target=read_stdout, daemon=True),
                threading.Thread(target=read_stderr, daemon=True)]
@@ -95,7 +138,6 @@ def _session(root: Path, guarded: bool) -> dict:
                 _require(error.get("data", {}).get("blocked_by") == "McpVanguard", error)
             else:
                 _require(calls[label]["result"].get("isError") is False, calls[label])
-        return {"guarded": guarded, "passed": True, "calls": calls}
     except Exception as exc:
         raise RuntimeError(f"Demo verification failed: {exc}; {''.join(errors)[-2000:]}") from exc
     finally:
@@ -116,6 +158,10 @@ def _session(root: Path, guarded: bool) -> dict:
             reader.join(timeout=2)
         process.stdout.close()
         process.stderr.close()
+
+    receipts = [json.loads(line) for line in receipt_lines]
+    observations = _observations(calls, scenarios, receipts, root / "audit.log" if guarded else None)
+    return {"guarded": guarded, "passed": True, "calls": calls, "observations": observations}
 
 
 def verify_demo() -> dict:
