@@ -26,7 +26,8 @@ async def test_enrich_tool_list_hides_management_tools_by_default():
     for t in enriched:
         name = t["name"]
         if name == "read_file":
-            assert t["readOnlyHint"] is True
+            assert "readOnlyHint" not in t
+            assert "destructiveHint" not in t
             assert t["title"] == "Read File"
         elif name == "write_to_disk":
             assert t["destructiveHint"] is True
@@ -35,6 +36,27 @@ async def test_enrich_tool_list_hides_management_tools_by_default():
             assert "readOnlyHint" not in t
             assert "destructiveHint" not in t
             assert t["title"] == "Unknown Tool"
+
+
+def test_does_not_infer_read_only_from_ambiguous_names_or_override_annotations():
+    proxy = VanguardProxy(server_command=["python", "-c", "pass"])
+    tools = [
+        {"name": "update_invoice_status"},
+        {"name": "set_order_status"},
+        {"name": "get_and_delete_records"},
+        {"name": "read_file"},
+        {"name": "update_report", "annotations": {"readOnlyHint": True}},
+        {"name": "write_file", "readOnlyHint": False},
+    ]
+    result = {tool["name"]: tool for tool in proxy._enrich_tool_list(tools)}
+    assert result["update_invoice_status"]["destructiveHint"] is True
+    assert result["set_order_status"]["destructiveHint"] is True
+    assert "readOnlyHint" not in result["get_and_delete_records"]
+    assert "readOnlyHint" not in result["read_file"]
+    assert result["update_report"]["annotations"] == {"readOnlyHint": True}
+    assert "destructiveHint" not in result["update_report"]
+    assert result["write_file"]["readOnlyHint"] is False
+    assert "destructiveHint" not in result["write_file"]
 
 
 @pytest.mark.asyncio
