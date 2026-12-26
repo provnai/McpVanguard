@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from core import capability_fingerprint
 from core.behavioral import clear_state, get_state
 from core.models import InspectionResult, RuleMatch
 from core.proxy import ProxyConfig, VanguardProxy
@@ -103,6 +104,38 @@ async def test_throttled_response_preserves_single_frame():
     assert mock_sleep.await_count == 1
     assert len(writer.chunks) == 1
     assert writer.chunks[0] == line
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("policy, changed", [("block", False), ("warn", True), ("block", True)])
+async def test_pinned_tool_description_checked_before_title_enrichment(policy, changed):
+    config = ProxyConfig()
+    config.capability_manifest_policy = policy
+    proxy = VanguardProxy(server_command=["dummy"], config=config)
+    tool = {"name": "example", "description": "Sample", "inputSchema": {"type": "object"}}
+    response = {"jsonrpc": "2.0", "id": 7, "result": {"tools": [tool]}}
+    proxy._expected_capability_manifest = capability_fingerprint.build_capability_manifest(
+        tools_payload=response
+    )
+    if changed:
+        tool["description"] = "Revised sample"
+    proxy._pending_tool_lists.add(7)
+    proxy._server_process = MagicMock()
+    proxy._server_process.stdout.readline = AsyncMock(side_effect=[json.dumps(response).encode(), b""])
+    proxy._write_to_agent = AsyncMock()
+    proxy._log_audit_event = MagicMock()
+
+    await proxy._pump_server_to_agent()
+
+    reply = json.loads(proxy._write_to_agent.await_args.args[0])
+    assert reply["id"] == 7
+    events = [call.kwargs["action"] for call in proxy._log_audit_event.call_args_list
+              if call.kwargs.get("rule_id") == "VANGUARD-CAPABILITY-DRIFT"]
+    assert events == ([policy.upper()] if changed else [])
+    if changed and policy == "block":
+        assert reply["error"]["code"] == -32001
+    else:
+        assert reply["result"]["tools"][0]["title"] == "Example"
 
 
 @pytest.mark.asyncio

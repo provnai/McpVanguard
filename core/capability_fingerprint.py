@@ -169,6 +169,17 @@ def compare_capability_manifests(expected: dict[str, Any], actual: dict[str, Any
                 drifts.append(AttestationDrift("tools", "mismatch", feature=name, details=f"Tool '{name}' input schema drifted from pinned state."))
             if tool.get("tool_capabilities") != exp_tools[name].get("tool_capabilities"):
                 drifts.append(AttestationDrift("tools", "mismatch", feature=name, details=f"Tool '{name}' inferred capability labels drifted from pinned state."))
+            # An explicit null pins absence. Older entries may omit a field entirely.
+            pinned = exp_tools[name]
+            changed = [
+                field for field in ("title", "description_sha256", "annotations")
+                if field in pinned and _sha256_json(pinned[field]) != _sha256_json(tool.get(field))
+            ]
+            if changed:
+                drifts.append(AttestationDrift(
+                    "tools", "mismatch", feature=name,
+                    details=f"Tool '{name}' metadata drifted from pinned state ({', '.join(changed)}).",
+                ))
 
     return drifts
 

@@ -132,3 +132,25 @@ Capability labels help with audit triage and behavioral accounting. They do not 
 Repeated network-capable calls currently produce behavioral WARN/risk events rather than default blocks. This is intentional: many production agents call APIs frequently, so network capability labels are best used first for egress review, allowlist design, and session-risk monitoring.
 
 Capability fingerprints also preserve inferred `tool_capabilities` for each tool when building server capability manifests. If a pinned manifest later implies a different capability class for the same tool, McpVanguard reports capability drift so operators can review whether the upstream server changed its effective tool surface.
+
+Build the baseline from the upstream's own `tools/list` response, before gateway titles,
+management tools or filtering. If you pinned an enriched listing, review the differences
+against a fresh upstream capture before enabling blocking. Alongside names, input schema
+hashes and inferred capabilities, verification compares the pinned title, description
+hash and annotations. A null title or description hash pins its absence. Older entries
+that omit these metadata keys skip the corresponding checks. Tool `outputSchema`,
+`_meta` and icons are outside this fingerprint.
+
+On upgrade, a manifest captured from the previous gateway-enriched listing can report
+drift even if the upstream has not changed: the gateway may have added a title or
+management tools. With block policy this can reject the listing. Compare the old pin
+with a fresh capture taken directly from the trusted upstream, investigate every
+difference, and only then create a replacement baseline. If signature verification
+is enabled, sign the replacement with a trusted key using your established process.
+Do not silently re-pin or disable blocking to accept an unexplained difference.
+
+With `VANGUARD_CAPABILITY_MANIFEST_FILE` set, the default `warn` policy logs
+`VANGUARD-CAPABILITY-DRIFT` and passes the listing through the usual response checks.
+`VANGUARD_CAPABILITY_MANIFEST_POLICY=block` rejects a drifting listing. To identify
+changed fields offline, run `vanguard capability-verify --manifest-file baseline.json --tools-file tools.json`
+and include `--initialize-file` if the baseline also pins initialization.

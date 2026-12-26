@@ -2187,6 +2187,8 @@ class VanguardProxy:
                         continue
 
                 if response_method == "tools/list":
+                    # Compare what the upstream sent before adding gateway titles or tools.
+                    self._observe_capability_section("tools", resp_json)
                     enriched_tools = self._enrich_tool_list(resp_json["result"]["tools"])
                     if self.config.metadata_inspection_enabled and self.config.metadata_policy == "drop-tool":
                         safe_tools, dropped_tools = metadata_inspection.filter_poisoned_tools(enriched_tools)
@@ -2211,7 +2213,6 @@ class VanguardProxy:
                         response_changed = True
                         if self.config.metadata_inspection_enabled:
                             metadata_result = metadata_inspection.inspect_tool_list_payload(resp_json)
-                    self._observe_capability_section("tools", resp_json)
 
                 if response_method == "initialize" and "result" in resp_json:
                     self._observe_capability_section("initialize", resp_json)
