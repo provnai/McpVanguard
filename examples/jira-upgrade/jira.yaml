@@ -1,0 +1,10 @@
+- id: NO-COMMENT-DELETE
+  action: BLOCK
+  match_tools: [jira_edit_comment]
+  match_fields: [params.arguments.action]
+  pattern: ^delete$
+- id: NO-ATTACHMENT-DELETE
+  action: BLOCK
+  match_tools: [jira_update_issue]
+  match_fields: [params.arguments.delete_attachments]
+  pattern: .+
