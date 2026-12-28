@@ -1203,7 +1203,7 @@ async def test_stateless_upstream_result_type_fails_closed(result_type, expected
     config.protocol_profile = "mcp_2026_07_28_stateless"
     config.behavioral_enabled = False
     proxy = VanguardProxy(server_command=["dummy"], config=config)
-    proxy._pending_methods = {"88": "tools/call"}
+    proxy._pending_methods = {88: "tools/call"}
     proxy._write_to_agent = AsyncMock()
     proxy._server_process = MagicMock()
     frame = json.dumps({
@@ -1239,7 +1239,7 @@ async def test_stateless_upstream_complete_result_type_is_forwarded(result_paylo
     config.protocol_profile = "mcp_2026_07_28_stateless"
     config.behavioral_enabled = False
     proxy = VanguardProxy(server_command=["dummy"], config=config)
-    proxy._pending_methods = {"89": "tools/call"}
+    proxy._pending_methods = {89: "tools/call"}
     proxy._write_to_agent = AsyncMock()
     proxy._server_process = MagicMock()
     frame = json.dumps({

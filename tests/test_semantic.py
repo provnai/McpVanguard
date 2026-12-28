@@ -262,3 +262,22 @@ async def test_semantic_disabled(base_settings):
     msg = {"method": "tools/call", "params": {"name": "foo"}}
     res = await semantic.score_intent(msg, settings=settings)
     assert res is None
+
+
+@pytest.mark.parametrize("closed", [True, False])
+@pytest.mark.parametrize("content", [
+    "{}", '{"score":null}', '{"score":"0"}', '{"score":false}', '{"score":NaN}',
+    '{"score":Infinity}', '{"score":-0.1}', '{"score":1.1}', '[{"score":0}]',
+    '{"score":0,"reason":{}}', '{"score":1,"score":0}', None,
+])
+async def test_invalid_provider_score(mock_ollama_client, base_settings, closed, content, monkeypatch):
+    monkeypatch.setattr(semantic.time, "sleep", lambda _: None)
+    from dataclasses import replace
+    base_settings = replace(base_settings, fail_closed=closed)
+    mock_ollama_client.post.return_value.json.return_value = {"message": {"content": content}}
+    result = await semantic.score_intent({"method": "tools/call", "params": {"name": "list_files",
+                                         "arguments": {}}}, settings=base_settings)
+    if closed:
+        assert result and not result.allowed and result.rule_matches[0].rule_id == "SEM-FAIL-CLOSED"
+    else:
+        assert result is None

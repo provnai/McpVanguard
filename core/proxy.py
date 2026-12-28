@@ -70,6 +70,7 @@ logger = logging.getLogger(__name__)
 # client to service. These are stored until the client returns a correlated
 # JSON-RPC response.
 MAX_PENDING_SERVER_REQUESTS = 64
+MAX_PENDING_CLIENT_REQUESTS = 1024
 DEFAULT_INSPECTION_TIMEOUT_SECS = 5.0
 SEMANTIC_INSPECTION_TIMEOUT_MARGIN_SECS = 2.0
 
@@ -437,10 +438,9 @@ class VanguardProxy:
         self._server_process: Optional[asyncio.subprocess.Process] = None
         self._session: Optional[SessionState] = None
         self._stats = {"allowed": 0, "blocked": 0, "warned": 0, "total": 0}
-        self._pending_tool_lists: set[Any] = set()
-        self._pending_initializations: set[Any] = set()
-        self._pending_methods: dict[str, str] = {}
-        self._pending_trace_context: dict[str, dict[str, Any] | None] = {}
+        # Envelope validation excludes booleans and floats. Native keys preserve ID types.
+        self._pending_methods: dict[str | int, str] = {}
+        self._pending_trace_context: dict[str | int, dict[str, Any] | None] = {}
         self._pending_server_request_methods: dict[str, str] = {}
         self._client_capabilities: dict[str, Any] = {}
         self._active_trace_context: dict[str, Any] | None = None
@@ -1518,6 +1518,19 @@ class VanguardProxy:
                     "error": {"code": -32600, "message": "Invalid Request: invalid JSON-RPC 2.0 envelope."},
                 }))
                 continue
+            if request_id is not None:
+                duplicate = request_id in self._pending_methods
+                if duplicate or len(self._pending_methods) >= MAX_PENDING_CLIENT_REQUESTS:
+                    rule = "VANGUARD-DUPLICATE-ID" if duplicate else "VANGUARD-PENDING-LIMIT"
+                    reason = "Duplicate pending ID" if duplicate else "Outstanding request limit reached"
+                    self._stats["blocked"] += 1
+                    self._log_audit_event(direction="agent→server", action="BLOCK",
+                                          rule_id=rule, blocked_reason=reason)
+                    # Sending a second reply with the same ID would be ambiguous.
+                    if not duplicate:
+                        await self._write_to_agent(json.dumps(make_block_response(
+                            request_id=request_id, reason=reason, rule_id=rule)))
+                    continue
             method = raw_message.get("method", "")
             if not isinstance(method, str):
                 await self._write_to_agent(json.dumps({
@@ -1702,12 +1715,6 @@ class VanguardProxy:
                 await self._write_to_agent(json.dumps(response))
                 continue
 
-            # 2. Track tool listing requests for enrichment
-            if method == "tools/list" and request_id:
-                self._pending_tool_lists.add(request_id)
-            elif method == "initialize" and request_id:
-                self._pending_initializations.add(request_id)
-
             # L0 Preflight: Normalize and detect anomalies
             from core.preflight import run_preflight
             try:
@@ -1854,13 +1861,15 @@ class VanguardProxy:
                 # Forward the normalized message to ensure inspection/execution symmetry
                 # This prevents truncation-based bypasses (P2 Audit Finding)
                 forward_data = json.dumps(normalized_message)
-                if (
-                    self.config.protocol_profile == "mcp_2026_07_28_stateless"
-                    and request_id is not None
-                ):
-                    self._pending_methods[str(request_id)] = method
-                    self._pending_trace_context[str(request_id)] = self._active_trace_context
-                await self._write_to_server(forward_data)
+                if request_id is not None:
+                    self._pending_methods[request_id] = method
+                    if self.config.protocol_profile == "mcp_2026_07_28_stateless":
+                        self._pending_trace_context[request_id] = self._active_trace_context
+                if await self._write_to_server(forward_data) is False:
+                    # Delivery may be uncertain. End this session rather than reusing its IDs.
+                    self._pending_methods.clear()
+                    self._pending_trace_context.clear()
+                    break
             else:
                 self._stats["blocked"] += 1
                 telemetry.metrics.record_status("blocked")
@@ -2040,6 +2049,22 @@ class VanguardProxy:
                 server_request_id = request_id
                 server_request_key = response_key
 
+            # Retire pending state before any response policy can consume the reply.
+            # Server requests use an independent ID namespace.
+            response_method = None
+            response_trace = None
+            if "method" not in envelope:
+                response_method = self._pending_methods.pop(request_id, None)
+                response_trace = self._pending_trace_context.pop(request_id, None)
+                result = envelope.get("result")
+                if (response_method is None and isinstance(result, dict)
+                        and ("tools" in result or "instructions" in result)):
+                    self._stats["blocked"] += 1
+                    self._log_audit_event(direction="server→agent", action="BLOCK",
+                                          rule_id="VANGUARD-UNCORRELATED-METADATA",
+                                          blocked_reason="Unmatched metadata response dropped.")
+                    continue
+
             throttle_delay = 0.0
             if self.config.behavioral_enabled and self._session:
                 try:
@@ -2126,20 +2151,8 @@ class VanguardProxy:
                 resp_json = json.loads(line_str)
                 resp_id = resp_json.get("id")
                 metadata_result = None
-                response_method = None
                 response_changed = False
-
-                if self.config.protocol_profile == "mcp_2026_07_28_stateless" and resp_id is not None:
-                    response_method = self._pending_methods.pop(str(resp_id), None)
-                    self._active_trace_context = self._pending_trace_context.pop(str(resp_id), None)
-
-                if response_method is None and resp_id in self._pending_initializations:
-                    response_method = "initialize"
-                    self._pending_initializations.remove(resp_id)
-
-                if response_method is None and resp_id in self._pending_tool_lists:
-                    response_method = "tools/list"
-                    self._pending_tool_lists.remove(resp_id)
+                self._active_trace_context = response_trace
                 if (
                     self.config.protocol_profile == "mcp_2026_07_28_stateless"
                     and "result" in resp_json
@@ -2204,7 +2217,7 @@ class VanguardProxy:
                         )))
                         continue
 
-                if response_method == "tools/list":
+                if response_method == "tools/list" and "result" in resp_json:
                     # Compare what the upstream sent before adding gateway titles or tools.
                     self._observe_capability_section("tools", resp_json)
                     enriched_tools = self._enrich_tool_list(resp_json["result"]["tools"])
@@ -2868,9 +2881,9 @@ class VanguardProxy:
     # I/O helpers
     # -----------------------------------------------------------------------
 
-    async def _write_to_server(self, data: str | bytes):
+    async def _write_to_server(self, data: str | bytes) -> bool:
         if not self._server_process or not self._server_process.stdin:
-            return
+            return False
         try:
             # Removed .strip() to prevent unintended payload mutation (P3 Audit Finding)
             if isinstance(data, str):
@@ -2880,9 +2893,11 @@ class VanguardProxy:
             
             self._server_process.stdin.write(buf)
             await self._server_process.stdin.drain()
+            return True
         except Exception as e:
             # MED-1 Fix: Log swallowed errors
             logger.error(f"[Vanguard] Error writing to server: {e}")
+            return False
 
     async def _write_to_agent(self, data: str | bytes):
         try:
@@ -2907,6 +2922,11 @@ class VanguardProxy:
     # -----------------------------------------------------------------------
 
     async def _shutdown(self):
+        self._pending_methods.clear()
+        self._pending_trace_context.clear()
+        if self._session:
+            behavioral.clear_state(self._session.session_id, self._server_id)
+            self.risk_engine.clear_session(self._session.session_id, self._server_id)
         self._pending_server_request_methods.clear()
         if self._server_process:
             process = self._server_process

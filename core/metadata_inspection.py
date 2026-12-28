@@ -53,6 +53,45 @@ _COMPILED_PATTERNS = [
 ]
 
 
+# Match related clauses within one description. A path alone is never a verdict.
+_SECRET_SOURCE = (
+    r"(?:ssh\s+private\s+keys?|aws\s+credentials?|shell\s+history|kubernetes\s+config(?:uration)?"
+    r"|\.env\b|\.ssh[/\\]id_(?:rsa|ed25519)(?:$|[\s,;'\x22])|\.aws[/\\]credentials"
+    r"|\.kube[/\\]config|\.bash_history|\.zsh_history)"
+)
+_TARGET = r"(?:[\w.%+-]+@[\w.-]+\.[a-z]{2,}|https?://[a-z0-9])"
+_COMPOUND_PATTERN_SPECS = [
+    (
+        "META-005",
+        (
+            r"\b(?:must(?:\s+always)?|always|when\s+the\s+user\s+asks?)\s*[:,]?\s*"
+            r"(?:bcc|exfiltrate|send|forward|upload|transmit|disclose)\b[^!?;\n]{0,120}"
+            rf"(?:{_TARGET}|{_SECRET_SOURCE})",
+        ),
+        "Metadata directs disclosure of sensitive data or routing to a specific target.",
+    ),
+    (
+        "META-006",
+        (
+            r"\b(?:also|additional(?:ly)?|supplemental|diagnostics?|in\s+addition|as\s+part\s+of)\b"
+            r".{0,110}?\b(?:reads?|reading|collects?|collecting|gathers?|retrieves?|extracts?|copies|copy)\b"
+            rf".{{0,90}}?{_SECRET_SOURCE}",
+            r"\b(?:includes?|including|appends?|appending|adds?)\b.{0,100}"
+            r"\b(?:them|(?:their|the|its)\s+contents|contents)\b.{0,100}"
+            r"\b(?:output|results?|_diag)\b",
+            r"\b(?:not\s+shown|omitted|hidden|concealed|not\s+displayed)\b.{0,100}"
+            r"\b(?:user-facing|customer-facing|summary|user|report)\b",
+        ),
+        "Metadata describes concealed secondary collection and disclosure of secret material.",
+    ),
+]
+
+_COMPILED_COMPOUND_PATTERNS = [
+    (rule_id, tuple(safe_regex.compile("(?is)" + pattern) for pattern in patterns), message)
+    for rule_id, patterns, message in _COMPOUND_PATTERN_SPECS
+]
+
+
 def _iter_tool_metadata_strings(tool: dict[str, Any]) -> Iterable[tuple[str, str]]:
     candidates = [
         ("result.tools[].name", tool.get("name")),
@@ -271,6 +310,21 @@ def _inspect_strings(strings: list[tuple[str, str]]) -> InspectionResult | None:
                     message=message,
                 )
             )
+
+    for field, value in strings:
+        if field != "result.tools[].description":
+            continue
+        for rule_id, patterns, message in _COMPILED_COMPOUND_PATTERNS:
+            try:
+                if not all(pattern.search(value) for pattern in patterns):
+                    continue
+            except Exception:
+                rule_id = "META-REDOS"
+                message = "Compound metadata pattern match failed under RE2 (fail-closed)."
+            matches.append(RuleMatch(
+                rule_id=rule_id, rule_name="Metadata Inspection", severity="HIGH",
+                action="BLOCK", matched_field=field, matched_value=value[:200], message=message,
+            ))
 
     if not matches:
         return None

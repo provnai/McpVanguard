@@ -119,7 +119,7 @@ async def test_pinned_tool_description_checked_before_title_enrichment(policy, c
     )
     if changed:
         tool["description"] = "Revised sample"
-    proxy._pending_tool_lists.add(7)
+    proxy._pending_methods[7] = "tools/list"
     proxy._server_process = MagicMock()
     proxy._server_process.stdout.readline = AsyncMock(side_effect=[json.dumps(response).encode(), b""])
     proxy._write_to_agent = AsyncMock()
@@ -167,7 +167,7 @@ async def test_capability_drift_warns_on_tools_list_response(tmp_path):
     proxy = VanguardProxy(server_command=["dummy"], config=config)
     proxy._session = SessionState(session_id="cap-warn")
     proxy.audit.info = MagicMock()
-    proxy._pending_tool_lists.add(1)
+    proxy._pending_methods[1] = "tools/list"
     proxy._expected_capability_manifest = expected_manifest
 
     stdout = MagicMock()
@@ -192,7 +192,7 @@ async def test_capability_drift_warns_on_tools_list_response(tmp_path):
 @pytest.mark.asyncio
 async def test_legacy_profile_does_not_add_2026_result_envelope_fields():
     proxy = VanguardProxy(server_command=["dummy"], config=ProxyConfig())
-    proxy._pending_tool_lists.add("legacy-tools-1")
+    proxy._pending_methods["legacy-tools-1"] = "tools/list"
     proxy._write_to_agent = AsyncMock()
 
     stdout = MagicMock()
@@ -279,7 +279,7 @@ async def test_capability_drift_blocks_initialize_response(tmp_path):
     proxy = VanguardProxy(server_command=["dummy"], config=config)
     proxy._session = SessionState(session_id="cap-block")
     proxy._expected_capability_manifest = expected_manifest
-    proxy._pending_initializations.add("init-1")
+    proxy._pending_methods["init-1"] = "initialize"
     proxy._write_to_agent = AsyncMock()
 
     stdout = MagicMock()

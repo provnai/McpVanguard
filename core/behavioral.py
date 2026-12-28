@@ -18,6 +18,7 @@ Detectors:
 from __future__ import annotations
 
 import collections
+import threading
 import logging
 import math
 import os
@@ -265,30 +266,46 @@ class BehavioralState:
 
 # ─── Global registry ─────────────────────────────────────────────────────────
 
+_registry_lock = threading.Lock()
+MAX_BEHAVIORAL_STATES = 4096
 _states: dict[tuple[str, str], BehavioralState] = {}
 
 
+class StateCapacityError(RuntimeError):
+    """Refuse admission instead of resetting another session's security history."""
+
+
 def get_state(session_id: str, server_id: str = "default") -> BehavioralState:
-    key = (session_id, server_id)
-    if key not in _states:
-        # CRIT-3 Fix: Prune old states if we're growing too large
-        if len(_states) > 1000:
-            prune_inactive_states(max_age_secs=3600)
-            
-        _states[key] = BehavioralState(session_id=session_id, server_id=server_id)
-    
-    state = _states[key]
-    state.last_accessed = time.monotonic()
+    with _registry_lock:
+        key = (session_id, server_id)
+        now = time.monotonic()
+        # Dict order follows last access. Prune stale entries from the front only.
+        if key not in _states:
+            if len(_states) > 1000 or len(_states) >= MAX_BEHAVIORAL_STATES:
+                while _states:
+                    oldest = next(iter(_states))
+                    if now - _states[oldest].last_accessed <= 3600:
+                        break
+                    del _states[oldest]
+            if len(_states) >= MAX_BEHAVIORAL_STATES:
+                raise StateCapacityError("Behavioral session capacity reached")
+            _states[key] = BehavioralState(session_id=session_id, server_id=server_id)
+
+        state = _states.pop(key)
+        state.last_accessed = now
+        _states[key] = state
     return state
 
 
 def clear_state(session_id: str, server_id: str = "default") -> None:
-    _states.pop((session_id, server_id), None)
+    with _registry_lock:
+        _states.pop((session_id, server_id), None)
 
 
 def clear_all_states() -> None:
     """Clear all session states for testing/isolation."""
-    _states.clear()
+    with _registry_lock:
+        _states.clear()
     if _redis_client:
         try:
             scan_iter = getattr(_redis_client, "scan_iter", None)
@@ -310,14 +327,15 @@ def clear_all_states() -> None:
 
 def prune_inactive_states(max_age_secs: int = 3600) -> int:
     """CRIT-3 Fix: Remove states that haven't been accessed in X seconds."""
-    now = time.monotonic()
-    to_remove = [
-        sid for sid, state in _states.items() 
-        if (now - state.last_accessed) > max_age_secs
-    ]
-    for sid in to_remove:
-        _states.pop(sid, None)
-    
+    with _registry_lock:
+        now = time.monotonic()
+        to_remove = [
+            sid for sid, state in _states.items()
+            if (now - state.last_accessed) > max_age_secs
+        ]
+        for sid in to_remove:
+            _states.pop(sid, None)
+
     if to_remove:
         logger.info(f"Pruned {len(to_remove)} inactive behavioral states.")
     return len(to_remove)
@@ -381,7 +399,13 @@ def _inspect_request_sync(
 
     params = message.get("params", {})
     tool_name = params.get("name", "unknown")
-    state = get_state(session_id, server_id)
+    try:
+        state = get_state(session_id, server_id)
+    except StateCapacityError:
+        return InspectionResult.block(
+            reason="Behavioral session capacity reached", layer=3,
+            rule_matches=[RuleMatch(rule_id="BEH-CAPACITY", severity="HIGH")],
+        )
     capabilities = infer_tool_capabilities(message)
     capability_list = capability_values(capabilities)
 
@@ -552,7 +576,13 @@ def _inspect_response_sync(
 
     byte_data = response_body.encode("utf-8")
     byte_len = len(byte_data)
-    state = get_state(session_id, server_id)
+    try:
+        state = get_state(session_id, server_id)
+    except StateCapacityError:
+        return InspectionResult.block(
+            reason="Behavioral session capacity reached", layer=3,
+            rule_matches=[RuleMatch(rule_id="BEH-CAPACITY", severity="HIGH")],
+        )
 
     # ── Task 3: Entropy check (BEH-006) ──
     h = compute_shannon_entropy(byte_data)

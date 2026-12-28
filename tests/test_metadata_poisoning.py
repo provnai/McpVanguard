@@ -242,7 +242,7 @@ async def test_proxy_blocks_poisoned_initialize_metadata():
     proxy._session = SessionState(session_id="meta-init")
     proxy._write_to_agent = AsyncMock()
     proxy.audit.info = MagicMock()
-    proxy._pending_initializations.add("init-1")
+    proxy._pending_methods["init-1"] = "initialize"
 
     stdout = MagicMock()
     stdout.readline = AsyncMock(side_effect=[
@@ -278,7 +278,7 @@ async def test_proxy_warn_policy_allows_poisoned_initialize_metadata_through():
     proxy._session = SessionState(session_id="meta-init-warn")
     proxy._write_to_agent = AsyncMock()
     proxy.audit.info = MagicMock()
-    proxy._pending_initializations.add("init-2")
+    proxy._pending_methods["init-2"] = "initialize"
 
     original_response = {
         "jsonrpc": "2.0",
@@ -315,7 +315,7 @@ async def test_proxy_blocks_poisoned_tool_list_metadata():
     proxy._session = SessionState(session_id="meta-tools")
     proxy._write_to_agent = AsyncMock()
     proxy.audit.info = MagicMock()
-    proxy._pending_tool_lists.add("tools-1")
+    proxy._pending_methods["tools-1"] = "tools/list"
 
     stdout = MagicMock()
     stdout.readline = AsyncMock(side_effect=[
@@ -369,7 +369,7 @@ async def test_proxy_drop_tool_policy_filters_poisoned_tools_only():
     proxy._session = SessionState(session_id="meta-drop-tool")
     proxy._write_to_agent = AsyncMock()
     proxy.audit.info = MagicMock()
-    proxy._pending_tool_lists.add("tools-2")
+    proxy._pending_methods["tools-2"] = "tools/list"
 
     original_response = {
         "jsonrpc": "2.0",
@@ -410,7 +410,7 @@ async def test_proxy_drop_tool_policy_still_blocks_poisoned_initialize_metadata(
     proxy._session = SessionState(session_id="meta-init-drop")
     proxy._write_to_agent = AsyncMock()
     proxy.audit.info = MagicMock()
-    proxy._pending_initializations.add("init-drop-1")
+    proxy._pending_methods["init-drop-1"] = "initialize"
 
     stdout = MagicMock()
     stdout.readline = AsyncMock(side_effect=[

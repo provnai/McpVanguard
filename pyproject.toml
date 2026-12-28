@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcp-vanguard"
-version = "2.2.6"
+version = "2.2.7"
 description = "Security gateway and verification layer for the Model Context Protocol (MCP)"
 readme = "README.md"
 license = "MIT"
@@ -66,6 +66,7 @@ Issues = "https://github.com/provnai/McpVanguard/issues"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
   python_files = ["test_*.py", "*_test.py", "fuzz_vanguard.py", "trinity_hardening_audit.py"]
 filterwarnings = [
