@@ -1,6 +1,27 @@
 # McpVanguard
 
-Security gateway for MCP agents and tool servers.
+McpVanguard checks MCP tool calls against your policy before forwarding them to a tool server.
+
+## Start here: label an issue without closing it
+
+Give an agent permission to label an issue while blocking it from closing that issue. Both actions use the same `issue_write` tool. The demo runs locally with a synthetic issue. No account, API key or AI model is needed.
+
+With [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, open a terminal and run these commands. **Already in the repository root?** Skip the first two lines.
+
+```sh
+git clone https://github.com/provnai/McpVanguard.git
+cd McpVanguard
+cd examples/issue-write-demo
+uv run --python 3.12 demo.py
+```
+
+The first run may download Python and dependencies. **No uv?** Follow the [issue demo instructions for Python 3.12 and pip](examples/issue-write-demo/README.md#run-with-python-and-pip).
+
+**Look for `5/5 verified`.** The label update reaches the handler. Closing the issue is blocked, even when the same call also changes labels. The word “closed” in the issue body and the same state on a different tool both pass.
+
+The gateway logs each decision. The synthetic handler separately records the requests it receives. The demo checks both records. It uses [a custom rule](examples/issue-write-demo/issue.yaml) with McpVanguard 2.2.7 in balanced mode and semantic scoring off. It never connects to GitHub to change an issue.
+
+## How McpVanguard works
 
 McpVanguard applies policy to MCP tool calls routed through it. It normalizes and inspects selected calls and metadata before forwarding them to an upstream MCP server. It can wrap a local stdio server or run as a hosted gateway over SSE and Streamable HTTP.
 
@@ -18,16 +39,17 @@ Existing MCP servers do not need to be rewritten.
 
 [Latest McpVanguard release](https://github.com/provnai/McpVanguard/releases/latest) · [Install from PyPI](https://pypi.org/project/mcp-vanguard/)
 
-## Choose a path
+## Other ways to try McpVanguard
 
-- **Try one tool with two permissions:** [label a synthetic issue while blocking closure](examples/issue-write-demo/) and verify which calls reached the handler.
-- **Check the published package:** run the [synthetic smoke check](#start-here-synthetic-smoke-check). It checks the install and bundled demo; it does not connect an MCP client.
+- **Check an installation:** run the [optional package smoke check](#optional-package-smoke-check) to test the bundled example separately.
 - **Compare routed filesystem behavior:** run the [native-versus-gateway comparison](#try-the-native-versus-gateway-comparison), which uses generated files and a separate probe to observe the upstream process path.
 - **Configure a local gateway:** use [the local gateway quickstart](#configure-and-run-a-local-gateway) with an upstream and rules you control.
 
-## Start here: synthetic smoke check
+<a id="start-here-synthetic-smoke-check"></a>
 
-For a quick first look, use a fresh Python 3.11+ virtual environment and run the commands outside a McpVanguard source checkout. The install follows the current PyPI release; `pip show` records exactly which version you tried. After activating it, check that `python --version` reports 3.11 or newer.
+## Optional package smoke check
+
+You can skip this if you only want the issue demo. To check the latest PyPI release, open a terminal **outside the repository** and use a fresh Python 3.11+ virtual environment. After activating it, check that `python --version` reports 3.11 or newer. The `pip show` command records which version you tried.
 
 Windows PowerShell:
 

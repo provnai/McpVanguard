@@ -71,7 +71,7 @@ def main() -> None:
     ordering = (
         (
             "README.md",
-            "## Start here: synthetic smoke check",
+            "## Optional package smoke check",
             "## Try the native-versus-gateway comparison",
         ),
         (
@@ -103,6 +103,11 @@ def main() -> None:
             fail(f"{relative} must document the Python 3.11+ version check")
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    intro = readme.split("## Optional package smoke check", 1)[0]
+    if readme.count("## Start here:") != 1 or "## Start here: label an issue without closing it" not in intro:
+        fail("README.md must identify the issue demo as the single starting point")
+    if "cd examples/issue-write-demo\nuv run --python 3.12 demo.py" not in intro:
+        fail("README.md must show the issue demo commands before the optional package check")
     if "https://github.com/provnai/McpVanguard/releases/latest" not in readme:
         fail("README.md must include the stable latest-release link")
 
