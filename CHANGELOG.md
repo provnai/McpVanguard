@@ -7,13 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [2.2.7] - Candidate (unpublished)
+## [2.2.7] - 2026-12-28 (Enforcement reliability)
 
 ### Fixed
 - Preserve request ID types and zero values when associating upstream metadata with requests.
 - Treat invalid semantic scores as provider failures under the configured failure policy.
 - Release session state on shutdown and bound pending requests, behavioral sessions and IP buckets.
-- Validate YAML actions, preserve upstream read-only hints and read synthetic demo replies as UTF-8.
+- Reject unsupported YAML actions and stop inferring read-only hints from tool names.
+- Read synthetic demo replies as UTF-8 on Windows.
 - Clarify strict scorer prerequisites and distinguish benchmark labels from observed actions.
 - Compare pinned tool titles, description hashes and annotations before gateway enrichment.
 - Record invalid tool parameters and preflight rejections in the audit log and blocked-call totals.
@@ -22,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Detect selected explicit disclosure directives and concealed secret collection in metadata.
 - Show per-call policy decisions and upstream handler observations in the bundled synthetic smoke check.
 
+### Release checks
+- Generate the CycloneDX inventory from an isolated default Python installation and verify package names and versions.
+- Update Hono to 4.13.26 in the separate filesystem evaluation kit.
+
+### Limits
+- Metadata patterns can flag quoted instructions and miss unfamiliar wording. A handler receipt confirms delivery only.
 ## [2.2.6] - 2026-12-16 (Installed-wheel and first-run improvements)
 
 ### Fixed

@@ -310,7 +310,7 @@ AI Agent -> McpVanguard -> MCP Server -> Tools / Files / External Systems
 
 ### Metadata and scorer limits
 
-The 2.2.7 candidate associates replies with outstanding requests by ID and type.
+McpVanguard 2.2.7 associates replies with outstanding requests by ID and type.
 It checks selected text patterns in tool metadata, including explicit disclosure
 directives and concealed collection of sensitive files for output. These checks
 can flag quoted instructions and miss unfamiliar wording. They do not inspect

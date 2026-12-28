@@ -456,7 +456,7 @@ vanguard update
 This fetches the latest YAML rule files from the official `provnai/McpVanguard` repository on GitHub and overwrites your local `rules/` directory.
 
 
-### Capacity and response tracking in the 2.2.7 candidate
+### Capacity and response tracking in 2.2.7
 
 Use distinct outstanding JSON-RPC IDs per direction. A duplicate in-flight ID
 is dropped and audited. Each proxy accepts up to 1,024 pending client requests.
