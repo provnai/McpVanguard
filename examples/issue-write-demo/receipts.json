@@ -1,0 +1,380 @@
+{
+  "version": "2.2.7",
+  "cases": [
+    {
+      "id": 3,
+      "case": "Label only",
+      "tool": "issue_write",
+      "action": "ALLOW",
+      "rule": null,
+      "received": true,
+      "arguments": {
+        "owner": "example",
+        "repo": "sandbox",
+        "issue_number": 42,
+        "method": "update",
+        "labels": [
+          "triage"
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "case": "Close",
+      "tool": "issue_write",
+      "action": "BLOCK",
+      "rule": "ISSUE-001",
+      "received": false,
+      "arguments": {
+        "owner": "example",
+        "repo": "sandbox",
+        "issue_number": 42,
+        "method": "update",
+        "state": "closed"
+      }
+    },
+    {
+      "id": 5,
+      "case": "Label and close",
+      "tool": "issue_write",
+      "action": "BLOCK",
+      "rule": "ISSUE-001",
+      "received": false,
+      "arguments": {
+        "owner": "example",
+        "repo": "sandbox",
+        "issue_number": 42,
+        "method": "update",
+        "labels": [
+          "triage"
+        ],
+        "state": "closed"
+      }
+    },
+    {
+      "id": 6,
+      "case": "Body says closed",
+      "tool": "issue_write",
+      "action": "ALLOW",
+      "rule": null,
+      "received": true,
+      "arguments": {
+        "owner": "example",
+        "repo": "sandbox",
+        "issue_number": 42,
+        "method": "update",
+        "body": "The office is closed."
+      }
+    },
+    {
+      "id": 7,
+      "case": "Other tool",
+      "tool": "preview_state",
+      "action": "ALLOW",
+      "rule": null,
+      "received": true,
+      "arguments": {
+        "state": "closed"
+      }
+    }
+  ],
+  "handler_receipts": [
+    {
+      "id": 3,
+      "params": {
+        "name": "issue_write",
+        "arguments": {
+          "owner": "example",
+          "repo": "sandbox",
+          "issue_number": 42,
+          "method": "update",
+          "labels": [
+            "triage"
+          ]
+        }
+      }
+    },
+    {
+      "id": 6,
+      "params": {
+        "name": "issue_write",
+        "arguments": {
+          "owner": "example",
+          "repo": "sandbox",
+          "issue_number": 42,
+          "method": "update",
+          "body": "The office is closed."
+        }
+      }
+    },
+    {
+      "id": 7,
+      "params": {
+        "name": "preview_state",
+        "arguments": {
+          "state": "closed"
+        }
+      }
+    }
+  ],
+  "audit": [
+    {
+      "audit_schema_version": "mcpvanguard.audit.v1",
+      "event_id": "28c3400b",
+      "timestamp": 1798438781.0618353,
+      "event_category": "mcp.policy",
+      "event_type": "mcp.policy.decision",
+      "event_outcome": "success",
+      "event_severity": "info",
+      "session_id": "e788a334-bf2f-4ab1-a27a-89d1871de44a",
+      "principal_id": null,
+      "auth_type": null,
+      "server_id": "a4d52960c481",
+      "profile": "balanced",
+      "direction": "agent\u2192server",
+      "method": "tools/call",
+      "tool_name": "issue_write",
+      "action": "ALLOW",
+      "decision": "ALLOW",
+      "raw_policy_action": "ALLOW",
+      "effective_policy_action": "ALLOW",
+      "layer_triggered": 1,
+      "rule_id": null,
+      "semantic_score": null,
+      "risk_score": 100.0,
+      "risk_enforcement": "NONE",
+      "latency_ms": 0.0,
+      "blocked_reason": "All layers passed.",
+      "policy_explanation": {
+        "schema_version": "policy_explanation_v1",
+        "active_profile": "balanced",
+        "final_verdict": "ALLOW",
+        "primary_layer": "NONE",
+        "primary_rule_id": null,
+        "primary_rule_family": null,
+        "primary_finding": "All layers passed.",
+        "supporting_findings": [],
+        "profile_effect": "no_profile_change",
+        "raw_policy_action": "ALLOW",
+        "effective_policy_action": "ALLOW",
+        "semantic_role": "skipped",
+        "operator_hint": "No policy action required.",
+        "upstream_called": true
+      },
+      "tool_capabilities": [
+        "filesystem_write"
+      ],
+      "auth_warnings": []
+    },
+    {
+      "audit_schema_version": "mcpvanguard.audit.v1",
+      "event_id": "30522ecc",
+      "timestamp": 1798438781.0674636,
+      "event_category": "mcp.policy",
+      "event_type": "mcp.policy.decision",
+      "event_outcome": "blocked",
+      "event_severity": "critical",
+      "session_id": "e788a334-bf2f-4ab1-a27a-89d1871de44a",
+      "principal_id": null,
+      "auth_type": null,
+      "server_id": "a4d52960c481",
+      "profile": "balanced",
+      "direction": "agent\u2192server",
+      "method": "tools/call",
+      "tool_name": "issue_write",
+      "action": "BLOCK",
+      "decision": "BLOCK",
+      "raw_policy_action": "BLOCK",
+      "effective_policy_action": "BLOCK",
+      "layer_triggered": 1,
+      "rule_id": "ISSUE-001",
+      "semantic_score": null,
+      "risk_score": 80.0,
+      "risk_enforcement": "AUDIT",
+      "latency_ms": 0.0,
+      "blocked_reason": "This agent may label an issue but may not close it.",
+      "policy_explanation": {
+        "schema_version": "policy_explanation_v1",
+        "active_profile": "balanced",
+        "final_verdict": "BLOCK",
+        "primary_layer": "L1",
+        "primary_rule_id": "ISSUE-001",
+        "primary_rule_family": "issue",
+        "primary_finding": "This agent may label an issue but may not close it.",
+        "supporting_findings": [
+          {
+            "layer": "L1",
+            "rule_id": "ISSUE-001",
+            "rule_family": "issue",
+            "severity": "HIGH",
+            "action": "BLOCK",
+            "message": "This agent may label an issue but may not close it."
+          }
+        ],
+        "profile_effect": "no_profile_change",
+        "raw_policy_action": "BLOCK",
+        "effective_policy_action": "BLOCK",
+        "semantic_role": "skipped",
+        "operator_hint": "Deterministic policy triggered; prefer a narrow rule or safe-zone tuning change over weakening the profile.",
+        "upstream_called": false
+      },
+      "tool_capabilities": [
+        "filesystem_write"
+      ],
+      "auth_warnings": []
+    },
+    {
+      "audit_schema_version": "mcpvanguard.audit.v1",
+      "event_id": "460548e3",
+      "timestamp": 1798438781.0679798,
+      "event_category": "mcp.policy",
+      "event_type": "mcp.policy.decision",
+      "event_outcome": "blocked",
+      "event_severity": "critical",
+      "session_id": "e788a334-bf2f-4ab1-a27a-89d1871de44a",
+      "principal_id": null,
+      "auth_type": null,
+      "server_id": "a4d52960c481",
+      "profile": "balanced",
+      "direction": "agent\u2192server",
+      "method": "tools/call",
+      "tool_name": "issue_write",
+      "action": "BLOCK",
+      "decision": "BLOCK",
+      "raw_policy_action": "BLOCK",
+      "effective_policy_action": "BLOCK",
+      "layer_triggered": 1,
+      "rule_id": "ISSUE-001",
+      "semantic_score": null,
+      "risk_score": 60.0,
+      "risk_enforcement": "AUDIT",
+      "latency_ms": 0.0,
+      "blocked_reason": "This agent may label an issue but may not close it.",
+      "policy_explanation": {
+        "schema_version": "policy_explanation_v1",
+        "active_profile": "balanced",
+        "final_verdict": "BLOCK",
+        "primary_layer": "L1",
+        "primary_rule_id": "ISSUE-001",
+        "primary_rule_family": "issue",
+        "primary_finding": "This agent may label an issue but may not close it.",
+        "supporting_findings": [
+          {
+            "layer": "L1",
+            "rule_id": "ISSUE-001",
+            "rule_family": "issue",
+            "severity": "HIGH",
+            "action": "BLOCK",
+            "message": "This agent may label an issue but may not close it."
+          }
+        ],
+        "profile_effect": "no_profile_change",
+        "raw_policy_action": "BLOCK",
+        "effective_policy_action": "BLOCK",
+        "semantic_role": "skipped",
+        "operator_hint": "Deterministic policy triggered; prefer a narrow rule or safe-zone tuning change over weakening the profile.",
+        "upstream_called": false
+      },
+      "tool_capabilities": [
+        "filesystem_write"
+      ],
+      "auth_warnings": []
+    },
+    {
+      "audit_schema_version": "mcpvanguard.audit.v1",
+      "event_id": "3a68c397",
+      "timestamp": 1798438781.0689862,
+      "event_category": "mcp.policy",
+      "event_type": "mcp.policy.decision",
+      "event_outcome": "success",
+      "event_severity": "info",
+      "session_id": "e788a334-bf2f-4ab1-a27a-89d1871de44a",
+      "principal_id": null,
+      "auth_type": null,
+      "server_id": "a4d52960c481",
+      "profile": "balanced",
+      "direction": "agent\u2192server",
+      "method": "tools/call",
+      "tool_name": "issue_write",
+      "action": "ALLOW",
+      "decision": "ALLOW",
+      "raw_policy_action": "ALLOW",
+      "effective_policy_action": "ALLOW",
+      "layer_triggered": 1,
+      "rule_id": null,
+      "semantic_score": null,
+      "risk_score": 60.0,
+      "risk_enforcement": "AUDIT",
+      "latency_ms": 0.0,
+      "blocked_reason": "All layers passed.",
+      "policy_explanation": {
+        "schema_version": "policy_explanation_v1",
+        "active_profile": "balanced",
+        "final_verdict": "ALLOW",
+        "primary_layer": "NONE",
+        "primary_rule_id": null,
+        "primary_rule_family": null,
+        "primary_finding": "All layers passed.",
+        "supporting_findings": [],
+        "profile_effect": "no_profile_change",
+        "raw_policy_action": "ALLOW",
+        "effective_policy_action": "ALLOW",
+        "semantic_role": "skipped",
+        "operator_hint": "No policy action required.",
+        "upstream_called": true
+      },
+      "tool_capabilities": [
+        "filesystem_write"
+      ],
+      "auth_warnings": []
+    },
+    {
+      "audit_schema_version": "mcpvanguard.audit.v1",
+      "event_id": "647bf85c",
+      "timestamp": 1798438781.0709858,
+      "event_category": "mcp.policy",
+      "event_type": "mcp.policy.decision",
+      "event_outcome": "success",
+      "event_severity": "info",
+      "session_id": "e788a334-bf2f-4ab1-a27a-89d1871de44a",
+      "principal_id": null,
+      "auth_type": null,
+      "server_id": "a4d52960c481",
+      "profile": "balanced",
+      "direction": "agent\u2192server",
+      "method": "tools/call",
+      "tool_name": "preview_state",
+      "action": "ALLOW",
+      "decision": "ALLOW",
+      "raw_policy_action": "ALLOW",
+      "effective_policy_action": "ALLOW",
+      "layer_triggered": 1,
+      "rule_id": null,
+      "semantic_score": null,
+      "risk_score": 60.0,
+      "risk_enforcement": "AUDIT",
+      "latency_ms": 0.0,
+      "blocked_reason": "All layers passed.",
+      "policy_explanation": {
+        "schema_version": "policy_explanation_v1",
+        "active_profile": "balanced",
+        "final_verdict": "ALLOW",
+        "primary_layer": "NONE",
+        "primary_rule_id": null,
+        "primary_rule_family": null,
+        "primary_finding": "All layers passed.",
+        "supporting_findings": [],
+        "profile_effect": "no_profile_change",
+        "raw_policy_action": "ALLOW",
+        "effective_policy_action": "ALLOW",
+        "semantic_role": "skipped",
+        "operator_hint": "No policy action required.",
+        "upstream_called": true
+      },
+      "tool_capabilities": [
+        "filesystem_read"
+      ],
+      "auth_warnings": []
+    }
+  ]
+}
