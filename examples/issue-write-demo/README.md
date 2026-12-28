@@ -1,21 +1,34 @@
 # Can an agent label an issue without closing it?
 
-From the repository root, run `cd examples/issue-write-demo`. You can also
-download just [demo.py](demo.py) and [issue.yaml](issue.yaml) into the same
-folder and open a terminal there. With uv installed, run:
+Choose **one** way to run the demo below. Start in `examples/issue-write-demo`
+or download [demo.py](demo.py) and [issue.yaml](issue.yaml) into the same folder
+and open a terminal there.
+
+## Run with uv
 
     uv run --python 3.12 demo.py
 
-Or use a fresh Python 3.12 virtual environment:
+## Run with Python and pip
 
-    python -m venv .venv
+With Python 3.12 installed, run the block for your system from the demo folder.
 
-Activate with `.venv\Scripts\Activate.ps1` on Windows PowerShell or
-`source .venv/bin/activate` on macOS/Linux. Then run:
+Windows PowerShell
 
-    python -m pip install mcp-vanguard==2.2.7
-    python demo.py
-    python demo.py --json > my-run.json
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install mcp-vanguard==2.2.7
+.\.venv\Scripts\python.exe demo.py
+```
+
+macOS or Linux
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install mcp-vanguard==2.2.7
+.venv/bin/python demo.py
+```
+
+To save the evidence, append ` --json > my-run.json` to the command that runs `demo.py`.
 
 The first install needs access to packages or a local cache. The demo itself
 runs locally without accounts, tokens, GitHub access or an AI model.
@@ -30,8 +43,7 @@ The [custom policy](issue.yaml) matches `state: closed` on `issue_write`.
 It leaves the word “closed” in body text and the same state on `preview_state`
 alone. This example rule is separate from the default McpVanguard rules.
 The proxy runs in balanced mode with enforcement on and semantic scoring disabled.
-The temporary
-proxy alone permits an unsigned local rules directory containing the example rule.
+Only the temporary proxy permits an unsigned local rules directory containing the example rule.
 Do not use that directory in place of a production policy.
 
 The client sends one call at a time through the installed stdio proxy.
