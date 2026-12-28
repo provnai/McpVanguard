@@ -277,7 +277,7 @@ async def test_degrade_mode_forces_semantic_per_session_without_mutating_config(
     await proxy._pump_agent_to_server()
 
     assert shared_config.semantic_enabled is False
-    assert proxy._semantic_forced is True
+    assert proxy._risk_degraded is True
 
 
 @pytest.mark.asyncio
