@@ -41,6 +41,8 @@ Existing MCP servers do not need to be rewritten.
 
 ## Other ways to try McpVanguard
 
+- [Compare two Jira connector releases](examples/jira-upgrade/). Keep edits and refuse deletion requests with two custom rules, using a local HTTP recorder.
+
 - **Check an installation:** run the [optional package smoke check](#optional-package-smoke-check) to test the bundled example separately.
 - **Compare routed filesystem behavior:** run the [native-versus-gateway comparison](#try-the-native-versus-gateway-comparison), which uses generated files and a separate probe to observe the upstream process path.
 - **Configure a local gateway:** use [the local gateway quickstart](#configure-and-run-a-local-gateway) with an upstream and rules you control.

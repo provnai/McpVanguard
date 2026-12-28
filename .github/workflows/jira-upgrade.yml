@@ -1,0 +1,39 @@
+name: Jira upgrade example
+on:
+  pull_request:
+    paths:
+      - 'examples/jira-upgrade/**'
+      - '.github/workflows/jira-upgrade.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install .
+      - name: Install isolated versions and verify 40 calls
+        shell: python
+        run: |
+          import os, pathlib, subprocess, sys, venv
+          interpreters = []
+          for version in ("0.25.1", "0.25.2"):
+              root = pathlib.Path(os.environ["RUNNER_TEMP"]) / ("jira-" + version)
+              venv.create(root, with_pip=True)
+              exe = root / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+              subprocess.run([exe, "-m", "pip", "install", "mcp-atlassian==" + version], check=True)
+              interpreters.append(exe)
+          subprocess.run([sys.executable, "examples/jira-upgrade/demo.py", *interpreters], check=True)
