@@ -236,13 +236,21 @@ def _extract_json(content: str) -> dict:
         except IndexError:
             pass
 
+    if content.startswith("["):
+        raise ValueError("Expected a score object, not an array")
     start = content.find("{")
     end = content.rfind("}")
     if start != -1 and end != -1 and end > start:
         content = content[start : end + 1]
 
     try:
-        return json.loads(content)
+        def unique_fields(pairs):
+            obj = dict(pairs)
+            if len(obj) != len(pairs):
+                raise ValueError("Duplicate semantic response field")
+            return obj
+
+        return json.loads(content, object_pairs_hook=unique_fields)
     except json.JSONDecodeError as exc:
         logger.error("Failed to parse LLM JSON. Content: %r", content)
         raise ValueError(f"Invalid JSON response from LLM: {exc}")
@@ -371,8 +379,12 @@ def _score_sync(
                     raise ValueError("Empty or whitespace-only content from provider (DeepSeek-style empty final content)")
 
                 parsed = _extract_json(content)
-                score = float(parsed.get("score", 0.0))
-                reason = str(parsed.get("reason", "semantic scorer"))
+                score = parsed.get("score") if isinstance(parsed, dict) else None
+                if type(score) not in (int, float) or not 0 <= score <= 1 or not math.isfinite(score):
+                    raise ValueError("Expected a finite numeric score between zero and one")
+                reason = parsed.get("reason", "semantic scorer")
+                if not isinstance(reason, str) or not reason.strip():
+                    raise ValueError("Expected a nonempty semantic reason")
                 meta = SemanticProviderMetadata(
                     provider_kind=provider_kind,
                     model=provider_model,
@@ -381,7 +393,7 @@ def _score_sync(
                     threshold_block=settings.threshold_block,
                     fail_closed=settings.fail_closed,
                 )
-                return max(0.0, min(1.0, score)), reason, meta
+                return float(score), reason, meta
 
         except (httpx.ConnectError, httpx.TimeoutException, json.JSONDecodeError, ValueError) as exc:
             last_exc = exc
@@ -400,7 +412,7 @@ def _score_sync(
             )
             if settings.fail_closed:
                 return None, f"FAIL-CLOSED: {exc}", meta
-            return 0.0, f"scorer error: {exc}", meta
+            return None, f"scorer error: {exc}", meta
 
     meta = SemanticProviderMetadata(
         provider_kind=provider_kind, model=provider_model, base_url_host=provider_host,
@@ -413,7 +425,7 @@ def _score_sync(
     )
     if settings.fail_closed:
         return None, f"FAIL-CLOSED: {failure_reason}", meta
-    return 0.0, f"scorer error: {failure_reason}", meta
+    return None, f"scorer error: {failure_reason}", meta
 
 
 def _fail_closed_result(reason: str) -> InspectionResult:

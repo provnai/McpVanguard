@@ -454,3 +454,18 @@ vanguard update
 ```
 
 This fetches the latest YAML rule files from the official `provnai/McpVanguard` repository on GitHub and overwrites your local `rules/` directory.
+
+
+### Capacity and response tracking in the 2.2.7 candidate
+
+Use distinct outstanding JSON-RPC IDs per direction. A duplicate in-flight ID
+is dropped and audited. Each proxy accepts up to 1,024 pending client requests.
+Disconnect a stalled upstream to discard outstanding state. Unmatched metadata
+responses are dropped. The default metadata policy blocks a matched listing,
+while warn forwards it and drop-tool removes matched entries.
+
+Each process admits up to 4,096 behavioral session/server pairs and 8,192
+client IP rate buckets. Shutdown releases local session state. At capacity,
+new behavioral inspections are refused and new IPs may receive HTTP 503.
+Inactive rate buckets can be reclaimed after 60 seconds when fully refilled.
+These are entry counts, not a byte ceiling or shared multi-worker limits.

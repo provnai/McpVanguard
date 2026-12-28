@@ -7,11 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.7] - Candidate (unpublished)
+
 ### Fixed
+- Preserve request ID types and zero values when associating upstream metadata with requests.
+- Treat invalid semantic scores as provider failures under the configured failure policy.
+- Release session state on shutdown and bound pending requests, behavioral sessions and IP buckets.
+- Validate YAML actions, preserve upstream read-only hints and read synthetic demo replies as UTF-8.
+- Clarify strict scorer prerequisites and distinguish benchmark labels from observed actions.
 - Compare pinned tool titles, description hashes and annotations before gateway enrichment.
 - Record invalid tool parameters and preflight rejections in the audit log and blocked-call totals.
 
 ### Added
+- Detect selected explicit disclosure directives and concealed secret collection in metadata.
 - Show per-call policy decisions and upstream handler observations in the bundled synthetic smoke check.
 
 ## [2.2.6] - 2026-12-16 (Installed-wheel and first-run improvements)

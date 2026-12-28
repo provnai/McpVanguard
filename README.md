@@ -308,6 +308,19 @@ AI Agent -> McpVanguard -> MCP Server -> Tools / Files / External Systems
 - benchmark and taxonomy tooling for measurable coverage
 - optional `receipt_v1` JSONL emission for offline-verifiable runtime evidence with `mcp-receipt` after export/signing
 
+### Metadata and scorer limits
+
+The 2.2.7 candidate associates replies with outstanding requests by ID and type.
+It checks selected text patterns in tool metadata, including explicit disclosure
+directives and concealed collection of sensitive files for output. These checks
+can flag quoted instructions and miss unfamiliar wording. They do not inspect
+arbitrary tool output or prove that a tool behaves as described.
+
+When semantic scoring is enabled, the provider must supply a finite numeric
+score from 0 to 1. Invalid scores follow the configured provider failure policy.
+With fail-closed enabled, scoring failure blocks the call. With fail-closed
+disabled, deterministic policy still applies.
+
 ## Benchmarks
 
 McpVanguard includes packaged benchmark corpora for adversarial and benign MCP traffic. Use them to compare profiles before deployment:

@@ -96,6 +96,10 @@ class RiskEngine:
             return cls()
         return cls._instance
 
+    def clear_session(self, session_id: str, server_id: str) -> None:
+        with self._state_lock:
+            self._states.pop((session_id, server_id), None)
+
     def get_state(self, session_id: str, server_id: str) -> SessionRiskState:
         key = (session_id, server_id)
         with self._state_lock:

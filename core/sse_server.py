@@ -78,6 +78,36 @@ _active_connections: dict[str, int] = collections.defaultdict(int)
 _total_active_connections: int = 0
 _registry_lock = asyncio.Lock()
 
+MAX_RATE_BUCKETS = 8192
+
+
+def _client_limiter(client_ip, cfg):
+    """Called under _registry_lock. Reclaim only inactive, fully refilled buckets."""
+    existing = _rate_limiters.get(client_ip)
+    if existing is not None:
+        return existing
+    if len(_rate_limiters) >= MAX_RATE_BUCKETS:
+        now = time.monotonic()
+        for ip, bucket in list(_rate_limiters.items()):
+            idle = now - bucket.last_update
+            if (not _active_connections.get(ip) and idle >= 60
+                    and bucket.tokens + idle * bucket.rate >= bucket.capacity):
+                del _rate_limiters[ip]
+        if len(_rate_limiters) >= MAX_RATE_BUCKETS:
+            return None
+    bucket = RateLimiter(cfg["RATE_LIMIT_PER_SEC"], cfg["MAX_CONCURRENCY"] * 2)
+    _rate_limiters[client_ip] = bucket
+    return bucket
+
+
+def _release_connection(client_ip):
+    global _total_active_connections
+    _total_active_connections -= 1
+    _active_connections[client_ip] -= 1
+    if not _active_connections[client_ip]:
+        del _active_connections[client_ip]
+
+
 def _get_sse_config():
     cfg = {
         "API_KEY": os.getenv("VANGUARD_API_KEY", ""),
@@ -1230,10 +1260,10 @@ async def handle_sse(scope, receive, send, ctx: ServerContext):
 
     # Registry operations (Rate Limiter and Concurrency Guard)
     async with _registry_lock:
-        if client_ip not in _rate_limiters:
-            _rate_limiters[client_ip] = RateLimiter(ctx.cfg["RATE_LIMIT_PER_SEC"], ctx.cfg["MAX_CONCURRENCY"] * 2)
-        
-        limiter = _rate_limiters[client_ip]
+        limiter = _client_limiter(client_ip, ctx.cfg)
+        if limiter is None:
+            await _send_error(send, 503, "Client capacity reached.")
+            return
         
         # Concurrency Guard (Global)
         if _total_active_connections >= ctx.cfg["MAX_GLOBAL_CONNECTIONS"]:
@@ -1249,17 +1279,10 @@ async def handle_sse(scope, receive, send, ctx: ServerContext):
         _active_connections[client_ip] += 1
         _total_active_connections += 1
 
-    # Rate Limiting (consume outside the registry lock to avoid blocking other IPs)
-    if not await limiter.consume():
-        async with _registry_lock:
-            _active_connections[client_ip] -= 1
-            _total_active_connections -= 1
-        await _send_error(send, 429, "Too Many Requests. Rate limit exceeded.")
-        return
-
-
-
     try:
+        if not await limiter.consume():
+            await _send_error(send, 429, "Too Many Requests. Rate limit exceeded.")
+            return
         async with ctx.sse_transport.connect_sse(scope, receive, send) as (read_stream, write_stream):
             bridge = StreamWrapper(read_stream, write_stream)
             proxy = VanguardProxy(
@@ -1277,8 +1300,7 @@ async def handle_sse(scope, receive, send, ctx: ServerContext):
                 raise
     finally:
         async with _registry_lock:
-            _active_connections[client_ip] -= 1
-            _total_active_connections -= 1
+            _release_connection(client_ip)
 
 async def handle_messages(scope, receive, send, ctx: ServerContext):
     assert scope["type"] == "http"
@@ -1307,9 +1329,10 @@ async def handle_messages(scope, receive, send, ctx: ServerContext):
     
     # Apply the same rate-limiting and concurrency bucket as handle_sse
     async with _registry_lock:
-        if client_ip not in _rate_limiters:
-            _rate_limiters[client_ip] = RateLimiter(ctx.cfg["RATE_LIMIT_PER_SEC"], ctx.cfg["MAX_CONCURRENCY"] * 2)
-        limiter = _rate_limiters[client_ip]
+        limiter = _client_limiter(client_ip, ctx.cfg)
+        if limiter is None:
+            await _send_error(send, 503, "Client capacity reached.")
+            return
     
     if not await limiter.consume():
         await _send_error(send, 429, "Too Many Requests. Message rate limit exceeded.")
@@ -1408,9 +1431,10 @@ async def handle_mcp(scope, receive, send, ctx: ServerContext):
     counted_connection = False
 
     async with _registry_lock:
-        if client_ip not in _rate_limiters:
-            _rate_limiters[client_ip] = RateLimiter(ctx.cfg["RATE_LIMIT_PER_SEC"], ctx.cfg["MAX_CONCURRENCY"] * 2)
-        limiter = _rate_limiters[client_ip]
+        limiter = _client_limiter(client_ip, ctx.cfg)
+        if limiter is None:
+            await _send_error(send, 503, "Client capacity reached.")
+            return
 
         if _total_active_connections >= ctx.cfg["MAX_GLOBAL_CONNECTIONS"]:
             await _send_error(send, 503, "Server too busy. Global connection limit reached.")
@@ -1439,8 +1463,7 @@ async def handle_mcp(scope, receive, send, ctx: ServerContext):
     finally:
         if counted_connection:
             async with _registry_lock:
-                _active_connections[client_ip] -= 1
-                _total_active_connections -= 1
+                _release_connection(client_ip)
 
 async def health_check_handler(request):
     """Return deep health data through Starlette's request endpoint contract."""
