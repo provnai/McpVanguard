@@ -1389,10 +1389,10 @@ def test_outer_inspection_watchdog_tracks_semantic_budget(configured_timeout, ex
     config.semantic_enabled = False
     assert proxy._inspection_timeout_secs() == 5.0
 
-    proxy._semantic_forced = True
+    proxy._risk_degraded = True
     with patch("core.proxy.semantic._get_settings") as get_settings:
-        get_settings.return_value.timeout = 20.0
-        assert proxy._inspection_timeout_secs() == 22.0
+        assert proxy._inspection_timeout_secs() == 5.0
+        get_settings.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -1514,7 +1514,7 @@ async def test_inspection_timeout_blocks_call_and_does_not_poison_next_safe_call
 async def test_balanced_degraded_timeout_blocks_then_recovers_same_session():
     config = ProxyConfig()
     config.profile = "balanced"
-    config.semantic_enabled = False
+    config.semantic_enabled = True
     config.semantic_fail_closed = True
     config.behavioral_enabled = False
     config.rules_dir = "rules"
@@ -1574,7 +1574,63 @@ async def test_balanced_degraded_timeout_blocks_then_recovers_same_session():
     assert blocked["error"]["message"].startswith("McpVanguard Blocked:")
     assert [event["action"] for event in audit_events] == ["BLOCK", "ALLOW"]
     assert engine.get_enforcement(*risk_key) == EnforcementLevel.DEGRADE
-    assert config.semantic_enabled is False
+    assert config.semantic_enabled is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("provider", [False, True])
+@pytest.mark.parametrize("profile, explicit", [("balanced", False), ("balanced", True), ("strict", True)])
+async def test_degraded_opt_out_is_local(monkeypatch, provider, profile, explicit):
+    monkeypatch.setenv("VANGUARD_PROFILE", profile)
+    if explicit:
+        monkeypatch.setenv("VANGUARD_SEMANTIC_ENABLED", "false")
+    else:
+        monkeypatch.delenv("VANGUARD_SEMANTIC_ENABLED", raising=False)
+    if provider:
+        monkeypatch.setenv("VANGUARD_SEMANTIC_CUSTOM_URL", "https://mock.invalid")
+    config = ProxyConfig()
+    assert not config.semantic_enabled
+    assert config.profile == profile
+    config.semantic_fail_closed = True
+    config.behavioral_enabled = False
+    config.rules_dir = "rules"
+
+    class Reader:
+        def __init__(self):
+            self.lines = [
+                b'{"jsonrpc":"2.0","id":41,"method":"tools/call","params":{"name":"read_file","arguments":{"path":"/workspace/a"}}}\n',
+                b'{"jsonrpc":"2.0","id":42,"method":"tools/call","params":{"name":"read_file","arguments":{"path":"/workspace/b"}}}\n',
+                b"",
+            ]
+
+        async def readline(self):
+            return self.lines.pop(0)
+
+    proxy = VanguardProxy(
+        server_command=["dummy"], config=config, agent_reader=Reader(), agent_writer=AsyncMock()
+    )
+    proxy._session = SessionState(session_id="local-degrade", server_id=proxy._server_id)
+    proxy._write_to_agent = AsyncMock()
+    proxy._write_to_server = AsyncMock()
+    audit_events = []
+    proxy._log_audit_event = lambda **event: audit_events.append(event)
+
+    engine = RiskEngine.get_instance()
+    risk_key = (proxy._session.session_id, proxy._server_id)
+    engine._states.pop(risk_key, None)
+    state = engine.get_state(*risk_key)
+    state.score = 55.0
+    state.enforcement = EnforcementLevel.DEGRADE
+
+    try:
+        with patch("core.semantic.score_intent", new_callable=AsyncMock) as scorer:
+            await proxy._pump_agent_to_server()
+            scorer.assert_not_called()
+        proxy._write_to_server.assert_not_called()
+        assert audit_events[0]["action"] == "BLOCK"
+        assert audit_events[0]["rule_id"] == "RISK-REVIEW-DISABLED"
+    finally:
+        engine._states.pop(risk_key, None)
 
 
 @pytest.mark.asyncio

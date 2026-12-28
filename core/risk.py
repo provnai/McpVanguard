@@ -18,7 +18,7 @@ class EnforcementLevel(enum.IntEnum):
     """Enforcement actions based on trust levels."""
     NONE = 0      # No enforcement beyond baseline policy
     AUDIT = 1     # Increase telemetry detail and audit logging
-    DEGRADE = 2   # Forced Layer 2 inspection and coarse response-frame delay
+    DEGRADE = 2   # Require enabled scoring or local refusal in enforce mode
     BLOCK = 3     # Immediate session termination
 
 

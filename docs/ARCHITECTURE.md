@@ -65,7 +65,7 @@ raw JSON-RPC message
   -> auth/destructive-tool policy
   -> L1 deterministic rules and safe zones
   -> L1.5 trust-signal/camouflage detector
-  -> L2 semantic scorer, if enabled or forced
+  -> L2 semantic scorer only when enabled. Degraded tool calls with scoring disabled receive a local block verdict (subject to enforcement mode).
   -> L3 behavioral/risk memory
   -> final policy composer
   -> audit event

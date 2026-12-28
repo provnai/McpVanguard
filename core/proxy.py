@@ -446,7 +446,7 @@ class VanguardProxy:
         self._active_trace_context: dict[str, Any] | None = None
         self._expected_capability_manifest: Optional[dict[str, Any]] = None
         self._observed_capability_manifest: dict[str, Any] = {"version": 1, "initialize": None, "tools": None}
-        self._semantic_forced: bool = False
+        self._risk_degraded: bool = False
 
         self.agent_reader = agent_reader
         self.agent_writer = agent_writer
@@ -1270,7 +1270,7 @@ class VanguardProxy:
 
     def _inspection_timeout_secs(self) -> float:
         """Return a finite outer deadline that leaves room for semantic fail-closed handling."""
-        if not (self.config.semantic_enabled or self._semantic_forced):
+        if not self.config.semantic_enabled:
             return DEFAULT_INSPECTION_TIMEOUT_SECS
 
         semantic_timeout = semantic._get_settings().timeout
@@ -1393,12 +1393,9 @@ class VanguardProxy:
                 if enforcement == EnforcementLevel.BLOCK:
                     logger.critical(f"[Vanguard] [FAIL-CLOSED] Risk Engine terminated session {self._session.session_id} due to low trust score.")
                     break
-                self._semantic_forced = enforcement == EnforcementLevel.DEGRADE
-                if self._semantic_forced:
-                    # Force Semantic Scanning and moderate throttling for degraded sessions
-                    if not self.config.semantic_enabled:
-                        logger.warning(f"[Vanguard] DEGRADED MODE: Forcing semantic scanning for session {self._session.session_id}")
-                    # Small delay to simulate throttling on request side too
+                self._risk_degraded = enforcement == EnforcementLevel.DEGRADE
+                if self._risk_degraded:
+                    # Degradation increases scrutiny, never provider access.
                     await asyncio.sleep(0.05)
 
             t_start = time.monotonic()
@@ -2549,7 +2546,7 @@ class VanguardProxy:
 
         l2_result = None
         l3_result = None
-        semantic_enabled = self.config.semantic_enabled or self._semantic_forced
+        semantic_enabled = self.config.semantic_enabled
 
         if early_verdict.action == PolicyAction.BLOCK:
             # Deterministic layers already decided — skip L2/L3 entirely
@@ -2562,7 +2559,20 @@ class VanguardProxy:
 
             # Build semantic coroutine (may be skipped if disabled)
             sem_task = None
-            if semantic_enabled:
+            if self._risk_degraded and not semantic_enabled and message.get("method") == "tools/call":
+                reason = "Session risk requires additional review, but semantic scoring is disabled."
+                l2_result = InspectionResult.block(
+                    reason=reason,
+                    layer=2,
+                    rule_matches=[RuleMatch(
+                        rule_id="RISK-REVIEW-DISABLED",
+                        rule_name="Degraded session requires additional review",
+                        severity="HIGH",
+                        action="BLOCK",
+                        message=reason,
+                    )],
+                )
+            elif semantic_enabled:
                 settings = semantic._get_settings()
                 settings = dc_replace(
                     settings,
