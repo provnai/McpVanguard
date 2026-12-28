@@ -20,6 +20,7 @@ Existing MCP servers do not need to be rewritten.
 
 ## Choose a path
 
+- **Try one tool with two permissions:** [label a synthetic issue while blocking closure](examples/issue-write-demo/) and verify which calls reached the handler.
 - **Check the published package:** run the [synthetic smoke check](#start-here-synthetic-smoke-check). It checks the install and bundled demo; it does not connect an MCP client.
 - **Compare routed filesystem behavior:** run the [native-versus-gateway comparison](#try-the-native-versus-gateway-comparison), which uses generated files and a separate probe to observe the upstream process path.
 - **Configure a local gateway:** use [the local gateway quickstart](#configure-and-run-a-local-gateway) with an upstream and rules you control.

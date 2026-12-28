@@ -1,0 +1,8 @@
+- id: ISSUE-001
+  description: Block explicit issue closure in this synthetic session
+  severity: HIGH
+  action: BLOCK
+  match_tools: ["issue_write"]
+  match_fields: ["params.arguments.state"]
+  pattern: '^closed$'
+  message: "This agent may label an issue but may not close it."
