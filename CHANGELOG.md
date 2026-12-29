@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.8] - 2026-12-29 (Semantic scoring consent)
+
+### Fixed
+- Session risk escalation respects disabled semantic scoring, including an explicit --no-semantic. In enforce mode, a degraded session can refuse a tool call locally with RISK-REVIEW-DISABLED when scoring is disabled. A profile such as strict can still enable scoring by default.
+- Keep the ordinary inspection timeout when scoring is disabled. Preserve scorer timeout handling when enabled.
+
+### Deployment
+- Retire the legacy Railway JSON file. Keep the Nixpacks startup command and on-failure restart limit in the TypeScript service configuration.
+
+### Added
+- Repository example comparing two mcp-atlassian versions through the proxy using custom rules and a loopback Jira recorder. This checks requests sent by the connector. It does not verify persistent Jira changes.
+
 ## [2.2.7] - 2026-12-28 (Enforcement reliability)
 
 ### Fixed
