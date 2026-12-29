@@ -12,16 +12,20 @@ NIXPACKS = tomllib.loads((ROOT / "nixpacks.toml").read_text(encoding="utf-8"))
 
 
 def test_railway_templates_keep_semantic_scoring_opt_in():
-    railway = json.loads((ROOT / "railway.json").read_text(encoding="utf-8"))
+    railway = (ROOT / ".railway" / "railway.ts").read_text(encoding="utf-8")
+    assert not (ROOT / "railway.json").exists()
+    assert not (ROOT / "railway.toml").exists()
+    assert 'builder: "NIXPACKS"' in railway
+    assert 'restartPolicyType: "ON_FAILURE"' in railway
+    assert "restartPolicyMaxRetries: 10" in railway
+    assert "variables: { managed: false }" in railway
+    assert f'start: {json.dumps(NIXPACKS["start"]["cmd"])}' in railway
     app = json.loads((ROOT / "app.json").read_text(encoding="utf-8"))
 
-    start_commands = [
-        railway["deploy"]["startCommand"],
-        NIXPACKS["start"]["cmd"],
-    ]
-    for command in start_commands:
-        assert "--semantic" not in command
-        assert "--behavioral" in command
+    command = NIXPACKS["start"]["cmd"]
+    assert "--semantic" not in command
+    assert "--behavioral" in command
+    assert '--server "$MCP_SERVER_COMMAND"' in command
 
     semantic_env = app["env"]["VANGUARD_SEMANTIC_ENABLED"]
     assert semantic_env["required"] is False
