@@ -1,6 +1,6 @@
 # Keep Jira edits while refusing deletions
 
-Run this from the candidate repository root using Python 3.12. This tests the local source revision, including its semantic opt-out fix. The released 2.2.7 package alone lacks that fix.
+Run this from the repository root using Python 3.12. This tests the local source revision, including its semantic opt-out fix. Use revision v2.2.8 or later for the local scoring refusal. Version 2.2.7 lacks that fix.
 
 Install the proxy and both community mcp-atlassian versions in separate environments. Installation requires package access. No Jira account, API key or cloud endpoint is required to run the check.
 
